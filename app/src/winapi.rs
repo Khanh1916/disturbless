@@ -38,9 +38,10 @@ use windows::Win32::UI::Shell::{
     SHGetFileInfoW, ShellExecuteExW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyIcon, EnumWindows, FindWindowExW, GW_OWNER, GetClassNameW, GetForegroundWindow,
-    GetIconInfo, GetWindow, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId,
-    ICONINFO, IsWindowVisible, PostMessageW, SW_HIDE, SetForegroundWindow, WM_CLOSE,
+    DestroyIcon, EnumWindows, FindWindowExW, GW_OWNER, GWL_EXSTYLE, GetClassNameW,
+    GetForegroundWindow, GetIconInfo, GetWindow, GetWindowLongW, GetWindowTextLengthW,
+    GetWindowTextW, GetWindowThreadProcessId, ICONINFO, IsWindowVisible, PostMessageW, SW_HIDE,
+    SetForegroundWindow, WM_CLOSE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 use windows::core::{BOOL, PCWSTR, PWSTR, w};
 
@@ -52,6 +53,8 @@ pub struct WinInfo {
     pub name: String,
     pub title: String,
     pub path: String,
+    /// The program shows nothing but an overlay.
+    pub overlay: bool,
 }
 
 fn wide(s: &str) -> Vec<u16> {
@@ -170,6 +173,12 @@ fn owner_of(hwnd: HWND) -> u32 {
     pid_of(content.unwrap_or(hwnd))
 }
 
+/// Overlays and the like, often invisible: Windows keeps them off the taskbar.
+fn is_overlay(hwnd: HWND) -> bool {
+    let style = unsafe { GetWindowLongW(hwnd, GWL_EXSTYLE) } as u32;
+    style & (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0) != 0 && style & WS_EX_APPWINDOW.0 == 0
+}
+
 unsafe extern "system" fn collect_main_windows(hwnd: HWND, lparam: LPARAM) -> BOOL {
     unsafe {
         let found = &mut *(lparam.0 as *mut Vec<(HWND, String)>);
@@ -202,6 +211,8 @@ pub fn list_windows() -> Vec<WinInfo> {
             LPARAM((&mut found as *mut Vec<(HWND, String)>) as isize),
         );
     }
+    // an overlay only stands for a program that has no other window
+    found.sort_by_cached_key(|(hwnd, _)| is_overlay(*hwnd));
     let names = process_names();
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
@@ -223,6 +234,7 @@ pub fn list_windows() -> Vec<WinInfo> {
             name,
             title,
             path,
+            overlay: is_overlay(hwnd),
         });
     }
     out
@@ -243,6 +255,7 @@ pub fn foreground() -> Option<WinInfo> {
         name,
         title: title_of(hwnd),
         path,
+        overlay: is_overlay(hwnd),
     })
 }
 

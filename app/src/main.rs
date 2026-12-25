@@ -799,14 +799,6 @@ fn close_tab(app: &AppHandle, window: isize, name: &str, why: &str) {
     log(&format!("{why}: close tab {name:?} -> not in front"));
 }
 
-fn windows_json(list: &[winapi::WinInfo]) -> Value {
-    Value::Array(
-        list.iter()
-            .map(|w| json!({ "pid": w.pid, "name": w.name, "title": w.title, "path": w.path }))
-            .collect(),
-    )
-}
-
 fn rules_cfg(p: &Value) -> Value {
     json!({
         "appMode": s_of(p, "appMode"),
@@ -815,6 +807,19 @@ fn rules_cfg(p: &Value) -> Value {
         "selfPids": [std::process::id()],
         "systemRoot": std::env::var("SystemRoot").unwrap_or_default(),
     })
+}
+
+/// The open programs that have to go. A list of allowed apps leaves programs alone that only show an overlay, such as
+/// NVIDIA's: nobody opened it, and often nobody sees it. A program that is blocked by name goes all the same.
+fn offenders(p: &Value, list: &[winapi::WinInfo]) -> Vec<Value> {
+    let allow = s_of(p, "appMode") == "allow";
+    let windows = list
+        .iter()
+        .filter(|w| !(allow && w.overlay))
+        .map(|w| json!({ "pid": w.pid, "name": w.name, "title": w.title, "path": w.path }))
+        .collect();
+    let found = rules::evaluate(windows, rules_cfg(p)).unwrap_or_default();
+    found.as_array().cloned().unwrap_or_default()
 }
 
 fn on_windows(app: &AppHandle, ctl: &mut Ctl, list: &[winapi::WinInfo]) -> Vec<Act> {
@@ -827,10 +832,7 @@ fn on_windows(app: &AppHandle, ctl: &mut Ctl, list: &[winapi::WinInfo]) -> Vec<A
         ctl.pending.clear();
         return Vec::new();
     }
-    let viol = rules::evaluate(windows_json(list), rules_cfg(&s.profile))
-        .ok()
-        .and_then(|v| v.as_array().cloned())
-        .unwrap_or_default();
+    let viol = offenders(&s.profile, list);
     let force_kill = s.settings.force_kill;
     let blocked = if s_of(&s.profile, "appMode") == "block" {
         strings_of(&s.profile, "blockedApps")
@@ -1449,7 +1451,8 @@ async fn ipc(app: AppHandle, channel: String, args: Vec<Value>) -> Result<Value,
             let mut out: Vec<(String, Value)> = Vec::new();
             for r in rich {
                 let n = norm_of(&r.info.name);
-                if r.info.pid == std::process::id() || rules::is_system_safe(&n) {
+                let own = r.info.pid == std::process::id();
+                if own || r.info.overlay || rules::is_system_safe(&n) {
                     continue;
                 }
                 out.push((r.label.to_lowercase(), json!({ "name": n, "label": r.label, "title": r.info.title, "icon": icon_url(&r.icon) })));
@@ -1468,11 +1471,7 @@ async fn ipc(app: AppHandle, channel: String, args: Vec<Value>) -> Result<Value,
                     .await
                     .map_err(|e| e.to_string())?;
                 let infos: Vec<winapi::WinInfo> = rich.iter().map(|r| r.info.clone()).collect();
-                let viol = rules::evaluate(windows_json(&infos), rules_cfg(&profile))
-                    .ok()
-                    .and_then(|v| v.as_array().cloned())
-                    .unwrap_or_default();
-                for v in viol {
+                for v in offenders(&profile, &infos) {
                     let pid = v["pid"].as_u64().unwrap_or(0) as u32;
                     if let Some(r) = rich.iter().find(|r| r.info.pid == pid) {
                         let n = norm_of(&r.info.name);
