@@ -22,8 +22,8 @@
       'group.shop': 'Mua sắm online', 'group.shop.eg': 'Shopee, Lazada, Tiki…',
       // mức nghiêm khắc
       'level.easy': 'Dễ tính', 'level.easy.desc': 'Chờ 30 giây rồi gõ một câu ngắn. App lạ chỉ bị “mời” đóng.', 'level.easy.brief': 'chờ 30 giây, gõ một câu ngắn',
-      'level.normal': 'Vừa', 'level.normal.desc': 'Chờ 2 phút rồi gõ hai câu. App lạ bị đóng.', 'level.normal.brief': 'chờ 2 phút, gõ hai câu',
-      'level.hard': 'Gắt', 'level.hard.desc': 'Chờ 5 phút rồi gõ ba câu dài. App lạ bị tắt cứng.', 'level.hard.brief': 'chờ 5 phút, gõ ba câu dài',
+      'level.normal': 'Vừa', 'level.normal.desc': 'Chờ 2 phút rồi gõ hai câu. App lạ bị đóng, không chịu thì bị tắt cứng.', 'level.normal.brief': 'chờ 2 phút, gõ hai câu',
+      'level.hard': 'Gắt', 'level.hard.desc': 'Chờ 5 phút rồi gõ ba câu dài. App lạ bị đóng, không chịu thì bị tắt cứng.', 'level.hard.brief': 'chờ 5 phút, gõ ba câu dài',
       // bắt đầu nhanh
       'quick.25': 'Ngắn gọn, dễ bắt đầu', 'quick.50': 'Một buổi học vừa phải', 'quick.90': 'Học sâu, có nghỉ giữa chừng',
       // lời mèo trong trình hướng dẫn
@@ -152,8 +152,8 @@
       'group.chat': 'Messaging & chat', 'group.chat.eg': 'Discord, Messenger, WhatsApp…',
       'group.shop': 'Online shopping', 'group.shop.eg': 'Amazon, Shopee, Lazada…',
       'level.easy': 'Easy-going', 'level.easy.desc': 'Wait 30 seconds, then type one short sentence. Other apps are only asked to close.', 'level.easy.brief': 'wait 30 seconds, type one short sentence',
-      'level.normal': 'Medium', 'level.normal.desc': 'Wait 2 minutes, then type two sentences. Other apps are closed.', 'level.normal.brief': 'wait 2 minutes, type two sentences',
-      'level.hard': 'Strict', 'level.hard.desc': 'Wait 5 minutes, then type three long sentences. Other apps are force-closed.', 'level.hard.brief': 'wait 5 minutes, type three long sentences',
+      'level.normal': 'Medium', 'level.normal.desc': 'Wait 2 minutes, then type two sentences. Other apps are closed, by force if they refuse.', 'level.normal.brief': 'wait 2 minutes, type two sentences',
+      'level.hard': 'Strict', 'level.hard.desc': 'Wait 5 minutes, then type three long sentences. Other apps are closed, by force if they refuse.', 'level.hard.brief': 'wait 5 minutes, type three long sentences',
       'quick.25': 'Short and easy to start', 'quick.50': 'A solid study block', 'quick.90': 'Deep work with a break',
       'say.goal': 'What are you up to today?',
       'say.time': 'How long can you really last? Don\'t overpromise.',
