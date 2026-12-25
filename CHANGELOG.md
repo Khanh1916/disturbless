@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- The app no longer freezes without a window when it is opened again while a session is still running, for example after a restart or a power cut.
+
 ## [0.1.0] - 2026-11-20
 
 First public release. The app began as an Electron prototype and was rewritten in Rust with Tauri.

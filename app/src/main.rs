@@ -217,7 +217,7 @@ fn full_state(ctl: &Ctl) -> Value {
 
 fn push_data(app: &AppHandle, ctl: &Ctl) {
     let _ = app.emit("data", full_state(ctl));
-    rebuild_tray(app, ctl.session.is_some());
+    rebuild_tray(app, ctl.session.is_some(), lang(ctl));
 }
 
 fn persist(ctl: &mut Ctl) {
@@ -590,12 +590,13 @@ fn cheer(app: &AppHandle, ctl: &Ctl, pool: Pool) {
     }
 }
 
-fn rebuild_tray(app: &AppHandle, locked: bool) {
+/// `l` is passed in rather than read here: on the main thread `on_main` runs its closure at once, and the
+/// caller may still hold the controller lock (it does when a session is restored at startup).
+fn rebuild_tray(app: &AppHandle, locked: bool, l: &'static str) {
     on_main(app, move |app| {
         let Some(tray) = app.tray_by_id("main") else {
             return;
         };
-        let l = lang_of(app);
         let open = MenuItem::with_id(
             app,
             "open",
@@ -1592,7 +1593,7 @@ fn build_tray(app: &AppHandle) {
         })
         .build(app);
     let _ = tray;
-    rebuild_tray(app, false);
+    rebuild_tray(app, false, lang_of(app));
 }
 
 fn restore_or_start(app: &AppHandle, hidden: bool) {
