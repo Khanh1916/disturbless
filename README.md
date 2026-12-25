@@ -17,7 +17,7 @@ It is built for people who are not technical. The common case takes one click, a
 ## Features
 
 - One-click sessions of 25, 50 or 90 minutes, or a short wizard for goal, length, breaks, what to block and how strict the cat should be.
-- Blocks apps by name (block-list) or allows only the apps you pick (allow-list). Windows programs and system processes are never touched.
+- Blocks apps by name (block-list) or allows only the apps you pick (allow-list). Windows itself (taskbar, File Explorer, Settings) and its system processes are never touched.
 - Blocks websites through the hosts file, and closes the active browser tab when its title matches a banned site (Chrome, Edge, Firefox, Brave, Opera, Vivaldi, Cốc Cốc).
 - A pause gate: when a blocked app or tab shows up, a small card makes you stop for five seconds and say why you reached for it. The reasons feed the stats page.
 - Hard to leave on purpose: wait through a cooldown, then retype one to three sentences with pasting disabled. The cooldown and the length depend on the strictness level.

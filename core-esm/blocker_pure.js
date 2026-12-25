@@ -6,7 +6,7 @@ const SYSTEM_SAFE = new Set([
   // giao diện Windows
   'explorer', 'applicationframehost', 'searchhost', 'searchapp', 'searchui',
   'startmenuexperiencehost', 'shellexperiencehost', 'textinputhost', 'ctfmon',
-  'lockapp', 'logonui', 'dwm', 'widgets', 'systemsettings', 'securityhealthsystray',
+  'lockapp', 'logonui', 'dwm', 'widgets', 'systemsettings', 'securityhealthsystray', 'sechealthui',
   'sihost', 'runtimebroker', 'screenclippinghost', 'snippingtool', 'taskhostw', 'fontdrvhost',
   // lõi hệ thống
   'csrss', 'winlogon', 'wininit', 'smss', 'services', 'lsass', 'svchost', 'system', 'registry', 'userinit',

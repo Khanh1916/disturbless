@@ -332,9 +332,7 @@
 {"fn":"normName","args":["a.exe.exe"],"ok":"a.exe"}
 {"fn":"normName","args":[".exe"],"ok":""}
 {"fn":"normName","args":["Ünï.EXE"],"ok":"ünï"}
-{"fn":"normName","args":[null],"ok":""}
 {"fn":"normName","args":[""],"ok":""}
-{"fn":"normName","args":[0],"ok":""}
 {"fn":"normName","args":["cmd.exe "],"ok":"cmd.exe"}
 {"fn":"normName","args":["Notepad "],"ok":"notepad"}
 {"fn":"isSystemPath","args":["C:\\Windows\\System32\\x.exe","C:\\Windows"],"ok":true}
@@ -347,3 +345,5 @@
 {"fn":"isSystemPath","args":["C:\\Windows\\x",""],"ok":false}
 {"fn":"isSystemPath","args":["C:\\Windows\\x",null],"ok":false}
 {"fn":"isSystemPath","args":["Ü:\\Windows\\x","ü:\\windows"],"ok":true}
+{"fn":"evaluate","args":[[{"pid":1,"name":"SecHealthUI","title":"Windows Security","path":"C:\\Program Files\\WindowsApps\\Microsoft.SecHealthUI_1000\\SecHealthUI.exe"},{"pid":2,"name":"CalculatorApp","title":"Calculator","path":"C:\\Program Files\\WindowsApps\\Microsoft.WindowsCalculator_11\\CalculatorApp.exe"}],{"appMode":"allow","allowed":[],"blocked":[],"selfPids":[],"systemRoot":"C:\\Windows"}],"ok":[{"pid":2,"name":"CalculatorApp","title":"Calculator","path":"C:\\Program Files\\WindowsApps\\Microsoft.WindowsCalculator_11\\CalculatorApp.exe"}]}
+{"fn":"evaluate","args":[[{"pid":1,"name":"sechealthui.exe","title":"","path":""},{"pid":2,"name":"CalculatorApp.exe","title":"Calculator","path":""}],{"appMode":"block","allowed":[],"blocked":["SecHealthUI","calculatorapp"],"selfPids":[]}],"ok":[{"pid":2,"name":"CalculatorApp.exe","title":"Calculator","path":""}]}

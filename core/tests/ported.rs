@@ -150,6 +150,11 @@ fn allow_list_never_closes_windows_programs_or_unverifiable_ones() {
         wd("svchost", 14),
         wd("consent", 15),
         wd("winlogon", 16),
+        w(
+            "SecHealthUI",
+            18,
+            "C:\\Program Files\\WindowsApps\\Microsoft.SecHealthUI_1000\\SecHealthUI.exe",
+        ),
         wd("Discord", 17),
     ];
     let v = eval(

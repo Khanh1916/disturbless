@@ -17,7 +17,7 @@ App làm cho người không rành kỹ thuật. Dùng bình thường chỉ c�
 ## Tính năng
 
 - Bắt đầu nhanh với các mốc 25, 50 hoặc 90 phút chỉ bằng 1 click, hoặc qua setup wizard ngắn để chỉnh: mục tiêu, thời lượng, giờ nghỉ (break), block-list và mức khó tính của mèo.
-- Chặn app theo blacklist (block-list) hoặc chỉ cho mở những app trong whitelist (allow-list). Tiến trình hệ thống và các app mặc định của Windows không bao giờ bị đụng tới.
+- Chặn app theo blacklist (block-list) hoặc chỉ cho mở những app trong whitelist (allow-list). Bản thân Windows (taskbar, File Explorer, Cài đặt) và các tiến trình hệ thống không bao giờ bị đụng tới.
 - Chặn website bằng file hosts và đóng ngay tab trình duyệt khi tiêu đề khớp với trang cấm (hỗ trợ Chrome, Edge, Firefox, Brave, Opera, Vivaldi, Cốc Cốc).
 - Pause gate giữ chân 5 giây: app hoặc tab bị cấm vừa hiện lên thì một khung nhỏ bật ra, bắt bạn dừng lại 5 giây và chọn lý do mở để lưu vào trang stats.
 - Chống tắt ngang bằng cooldown: muốn thoát sớm phải ngồi đợi hết thời gian chờ, rồi gõ lại từ 1 đến 3 câu văn mà không cho paste. Cooldown bao lâu và gõ bao nhiêu câu tùy vào mức nghiêm khắc đã chọn.

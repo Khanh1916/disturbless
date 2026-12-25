@@ -850,7 +850,6 @@ fn on_windows(app: &AppHandle, ctl: &mut Ctl, list: &[winapi::WinInfo]) -> Vec<A
         let Some(pid) = v["pid"].as_u64().map(|p| p as u32) else {
             continue;
         };
-        let name = v["name"].as_str().unwrap_or("").to_string();
         let fresh = !ctl.pending.contains_key(&pid);
         let e = ctl.pending.entry(pid).or_insert(PendingApp {
             first: now,
@@ -859,8 +858,7 @@ fn on_windows(app: &AppHandle, ctl: &mut Ctl, list: &[winapi::WinInfo]) -> Vec<A
             closed_at: now,
         });
         if fresh {
-            let path = v["path"].as_str().unwrap_or("").to_string();
-            new_offences.push((pid, name, path));
+            new_offences.extend(list.iter().find(|w| w.pid == pid));
         }
         if !e.closed && now.duration_since(e.first) >= Duration::from_millis(GRACE_MS) {
             e.closed = true;
@@ -875,15 +873,13 @@ fn on_windows(app: &AppHandle, ctl: &mut Ctl, list: &[winapi::WinInfo]) -> Vec<A
             actions.push(Act::Force(pid, blocked.clone()));
         }
     }
-    for (pid, name, path) in new_offences {
+    for w in new_offences {
         if let Some(s) = &mut ctl.session {
             s.violations += 1;
         }
-        let label = winapi::display_name(&path, &name);
+        let label = winapi::display_name(w);
         offend(app, ctl, "app", &label);
-        if let Some(w) = list.iter().find(|w| w.pid == pid) {
-            show_gate(app, ctl, "app", &label, w);
-        }
+        show_gate(app, ctl, "app", &label, w);
     }
     actions
 }
@@ -1187,22 +1183,6 @@ fn finish(app: &AppHandle, ctl: &mut Ctl, completed: bool, emergency: Option<&st
 
 // ───────────────────────── IPC ─────────────────────────
 
-fn capitalize(n: &str) -> String {
-    let mut c = n.chars();
-    c.next().map_or_else(String::new, |f| {
-        f.to_uppercase().collect::<String>() + c.as_str()
-    })
-}
-
-fn app_label(r: &winapi::RichApp, n: &str) -> String {
-    let d = r.desc.trim();
-    if d.is_empty() {
-        capitalize(n)
-    } else {
-        d.to_string()
-    }
-}
-
 fn icon_url(icon: &str) -> String {
     if icon.is_empty() {
         String::new()
@@ -1472,8 +1452,7 @@ async fn ipc(app: AppHandle, channel: String, args: Vec<Value>) -> Result<Value,
                 if r.info.pid == std::process::id() || rules::is_system_safe(&n) {
                     continue;
                 }
-                let label = app_label(&r, &n);
-                out.push((label.to_lowercase(), json!({ "name": n, "label": label, "title": r.info.title, "icon": icon_url(&r.icon) })));
+                out.push((r.label.to_lowercase(), json!({ "name": n, "label": r.label, "title": r.info.title, "icon": icon_url(&r.icon) })));
             }
             out.sort_by(|a, b| a.0.cmp(&b.0));
             Ok(Value::Array(out.into_iter().map(|(_, v)| v).collect()))
@@ -1497,7 +1476,9 @@ async fn ipc(app: AppHandle, channel: String, args: Vec<Value>) -> Result<Value,
                     let pid = v["pid"].as_u64().unwrap_or(0) as u32;
                     if let Some(r) = rich.iter().find(|r| r.info.pid == pid) {
                         let n = norm_of(&r.info.name);
-                        to_close.push(json!({ "name": n, "label": app_label(r, &n), "icon": icon_url(&r.icon) }));
+                        to_close.push(
+                            json!({ "name": n, "label": r.label, "icon": icon_url(&r.icon) }),
+                        );
                     }
                 }
             }

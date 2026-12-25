@@ -17,6 +17,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Websites whose address ends in two parts, such as 24h.com.vn or bbc.co.uk, are now blocked with their www. and m. addresses, and their tabs are recognised.
 - The ready-made lists now have the names games and apps really run under: League of Legends, Valorant, the Steam window, the Riot Client, Minecraft and the new WhatsApp. Threads is also blocked at its new address, threads.com.
 - Tabs of X, Instagram, Threads, Steam and Discord are recognised by their titles, also with a counter such as (20+). Tabs in Cốc Cốc and in private Firefox windows are recognised too.
+- Apps from the Microsoft Store that run inside a Windows frame, such as Calculator or Media Player, can now be blocked and allowed like any other app. "Only allow apps I pick" closes them unless you pick them.
 
 ### Security
 

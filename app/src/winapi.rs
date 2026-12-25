@@ -38,9 +38,9 @@ use windows::Win32::UI::Shell::{
     SHGetFileInfoW, ShellExecuteExW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyIcon, EnumWindows, GW_OWNER, GetForegroundWindow, GetIconInfo, GetWindow,
-    GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, ICONINFO, IsWindowVisible,
-    PostMessageW, SW_HIDE, SetForegroundWindow, WM_CLOSE,
+    DestroyIcon, EnumWindows, FindWindowExW, GW_OWNER, GetClassNameW, GetForegroundWindow,
+    GetIconInfo, GetWindow, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId,
+    ICONINFO, IsWindowVisible, PostMessageW, SW_HIDE, SetForegroundWindow, WM_CLOSE,
 };
 use windows::core::{BOOL, PCWSTR, PWSTR, w};
 
@@ -141,6 +141,35 @@ fn pid_of(hwnd: HWND) -> u32 {
     pid
 }
 
+const STORE_FRAME: &str = "ApplicationFrameWindow";
+const STORE_CONTENT: &str = "Windows.UI.Core.CoreWindow";
+
+fn class_of(hwnd: HWND) -> String {
+    let mut buf = [0u16; 64];
+    let n = unsafe { GetClassNameW(hwnd, &mut buf) };
+    String::from_utf16_lossy(&buf[..n.max(0) as usize])
+}
+
+/// The program a window belongs to. Store apps show themselves inside a window of ApplicationFrameHost, so ask the
+/// content window for its owner. While the app is minimised, that one waits outside the frame, under the same title.
+fn owner_of(hwnd: HWND) -> u32 {
+    if class_of(hwnd) != STORE_FRAME {
+        return pid_of(hwnd);
+    }
+    let (class, title) = (wide(STORE_CONTENT), title_of(hwnd));
+    let class = PCWSTR(class.as_ptr());
+    let content = unsafe {
+        FindWindowExW(Some(hwnd), None, class, PCWSTR::null()).or_else(|none| {
+            if title.is_empty() {
+                return Err(none);
+            }
+            let title = wide(&title);
+            FindWindowExW(None, None, class, PCWSTR(title.as_ptr()))
+        })
+    };
+    pid_of(content.unwrap_or(hwnd))
+}
+
 unsafe extern "system" fn collect_main_windows(hwnd: HWND, lparam: LPARAM) -> BOOL {
     unsafe {
         let found = &mut *(lparam.0 as *mut Vec<(HWND, String)>);
@@ -177,7 +206,7 @@ pub fn list_windows() -> Vec<WinInfo> {
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
     for (hwnd, title) in found {
-        let pid = pid_of(hwnd);
+        let pid = owner_of(hwnd);
         if pid == 0 || !seen.insert(pid) {
             continue;
         }
@@ -219,7 +248,8 @@ pub fn foreground() -> Option<WinInfo> {
 
 unsafe extern "system" fn post_close(hwnd: HWND, lparam: LPARAM) -> BOOL {
     unsafe {
-        if pid_of(hwnd) == lparam.0 as u32 {
+        // the content of a minimised Store app is left out: closing its frame closes the app, and lets it ask first
+        if owner_of(hwnd) == lparam.0 as u32 && class_of(hwnd) != STORE_CONTENT {
             let _ = PostMessageW(Some(hwnd), WM_CLOSE, Default::default(), Default::default());
         }
         TRUE
@@ -428,17 +458,22 @@ pub fn focus_window(window: isize) -> bool {
     unsafe { SetForegroundWindow(HWND(window as *mut _)).as_bool() }
 }
 
-/// A readable name for a program: its file description ("Microsoft Edge"), else its capitalised process name.
-pub fn display_name(path: &str, name: &str) -> String {
-    let desc = if path.is_empty() {
+/// A readable name for a program: its file description ("Microsoft Edge"), else its capitalised process name. Many
+/// Store apps have no description, but then their name is in the title of their window, after that of an open file.
+pub fn display_name(app: &WinInfo) -> String {
+    let desc = if app.path.is_empty() {
         String::new()
     } else {
-        file_description(path)
+        file_description(&app.path)
     };
-    if !desc.is_empty() {
-        return desc;
+    if !desc.trim().is_empty() {
+        return desc.trim().to_string();
     }
-    let mut c = name.chars();
+    let name = app.title.rsplit(" - ").next().unwrap_or_default().trim();
+    if app.path.contains(r"\WindowsApps\") && !name.is_empty() {
+        return name.to_string();
+    }
+    let mut c = app.name.chars();
     c.next().map_or_else(String::new, |f| {
         f.to_uppercase().collect::<String>() + c.as_str()
     })
@@ -447,7 +482,7 @@ pub fn display_name(path: &str, name: &str) -> String {
 #[derive(Clone, Debug)]
 pub struct RichApp {
     pub info: WinInfo,
-    pub desc: String,
+    pub label: String,
     pub icon: String,
 }
 
@@ -457,17 +492,14 @@ pub fn list_apps_rich() -> Vec<RichApp> {
     list_windows()
         .into_iter()
         .filter(|w| seen.insert(w.name.to_lowercase()))
-        .map(|w| {
-            let (desc, icon) = if w.path.is_empty() {
-                (String::new(), String::new())
+        .map(|w| RichApp {
+            label: display_name(&w),
+            icon: if w.path.is_empty() {
+                String::new()
             } else {
-                (file_description(&w.path), icon_png_base64(&w.path))
-            };
-            RichApp {
-                info: w,
-                desc,
-                icon,
-            }
+                icon_png_base64(&w.path)
+            },
+            info: w,
         })
         .collect()
 }
