@@ -6,13 +6,13 @@ mod i18n;
 mod winapi;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use disturbless_core::engine::{PhaseKind, Session, State};
 use disturbless_core::store::Store;
-use disturbless_core::{hosts_text, persona, profile as prof, rules, stats, tabs, tz};
+use disturbless_core::{hosts, persona, profile as prof, rules, stats, tabs, tz};
 use serde_json::{Map, Value, json};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -52,6 +52,8 @@ struct Ctl {
     dev: bool,
     skip_hosts: bool,
     hosts_status: Value,
+    /// Windows is being asked for permission to change the hosts file.
+    hosts_busy: bool,
     stale_hosts: bool,
     last_key: Option<String>,
     last_phase: Option<PhaseKind>,
@@ -733,7 +735,7 @@ fn resume_session(app: &AppHandle, ctl: &mut Ctl, auto: bool) -> bool {
         return false;
     }
     ctl.last_key = None; // redraw the lock screen / mini window
-    spawn_apply_hosts(app); // block the sites again (Windows asks permission)
+    sync_hosts(app); // block the sites again (Windows asks permission)
     let msg = tx(
         ctl,
         if auto {
@@ -934,116 +936,100 @@ fn on_foreground(app: &AppHandle, ctl: &mut Ctl, fg: Option<winapi::WinInfo>) ->
 
 // ── hosts file (blocks websites) ──
 
-fn set_hosts_status(app: &AppHandle, state: &str, message: &str) {
-    with(app, |c| {
-        c.hosts_status = json!({ "state": state, "message": message });
-        push_data(app, c);
-    });
+/// The sites to block right now: those of the session, none while it is paused.
+fn sites_to_block(ctl: &Ctl) -> Value {
+    match &ctl.session {
+        Some(s) if !s.is_paused() => s.profile.get("blockedSites").cloned(),
+        _ => None,
+    }
+    .unwrap_or_else(|| json!([]))
 }
 
-fn hosts_blocked() -> bool {
-    winapi::read_hosts().is_ok_and(|text| {
-        hosts_text::has_block(json!(text))
-            .ok()
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false)
-    })
-}
-
-fn apply_block(domains: &[String]) -> bool {
-    let Ok(text) = winapi::read_hosts() else {
-        return false;
+/// Prepare `file`, which replaces the hosts file once the user allows it, and say that Windows is asking.
+fn prepare_hosts(ctl: &mut Ctl, file: &Path, text: &str) -> bool {
+    let domains = hosts::domains(sites_to_block(ctl));
+    let message = if domains.is_empty() {
+        "hosts_releasing"
+    } else {
+        "hosts_pending"
     };
-    let Ok(content) = hosts_text::with_block(json!(text), json!(domains)) else {
-        return false;
-    };
-    let wrote = winapi::write_hosts_elevated(content.as_str().unwrap_or("")).is_ok();
-    wrote && (hosts_blocked() != domains.is_empty())
+    ctl.hosts_status = json!({ "state": "pending", "message": tx(ctl, message, &[]) });
+    winapi::stage_hosts(file, &hosts::blocking(text, &domains)).is_ok()
 }
 
-fn spawn_apply_hosts(app: &AppHandle) {
+/// Bring the hosts file in line with the session. The user can take minutes to answer Windows, and meanwhile the
+/// session may stop, pause or start again. So there is one worker at a time, it goes by what the session needs now,
+/// and it looks at the file afterwards instead of trusting the answer.
+fn sync_hosts(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
-        let (domains, skip, sites) = with(&app, |c| {
-            let sites = c.session.as_ref().map_or_else(
-                || json!([]),
-                |s| {
-                    s.profile
-                        .get("blockedSites")
-                        .cloned()
-                        .unwrap_or_else(|| json!([]))
-                },
-            );
-            let domains: Vec<String> = hosts_text::expand_domains(sites.clone())
-                .ok()
-                .and_then(|v| v.as_array().cloned())
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|d| d.as_str().map(str::to_string))
-                        .collect()
-                })
-                .unwrap_or_default();
-            (domains, c.skip_hosts, sites.as_array().map_or(0, Vec::len))
+        let file =
+            std::env::temp_dir().join(format!("disturbless-hosts-{}.txt", std::process::id()));
+        let mut text = winapi::read_hosts();
+        let mine = with(&app, |c| {
+            if c.skip_hosts {
+                return false;
+            }
+            if c.hosts_busy {
+                // Windows is still asking: change what a "yes" will do
+                if let Ok(text) = &text {
+                    prepare_hosts(c, &file, text);
+                    push_data(&app, c);
+                }
+                return false;
+            }
+            c.hosts_busy = true;
+            true
         });
-        if domains.is_empty() || skip {
-            with(&app, |c| {
-                c.hosts_status = json!({ "state": "none", "message": "" })
-            });
+        if !mine {
             return;
         }
-        if hosts_blocked() {
-            with(
-                &app,
-                |c| {
-                    c.hosts_status =
-                        json!({ "state": "active", "message": tx(c, "hosts_active", &[]) })
-                },
-            );
-            return;
-        }
-        let l = lang_of(&app);
-        set_hosts_status(&app, "pending", &i18n::t(l, "hosts_pending", &[]));
-        let ok = apply_block(&domains);
-        if ok {
-            set_hosts_status(
-                &app,
-                "active",
-                &i18n::t(l, "hosts_on", &[("n", sites.to_string())]),
-            );
-        } else {
-            set_hosts_status(&app, "failed", &i18n::t(l, "hosts_failed", &[]));
-        }
-    });
-}
-
-fn spawn_release_hosts(app: &AppHandle) {
-    let app = app.clone();
-    std::thread::spawn(move || {
-        let skip = with(&app, |c| c.skip_hosts);
-        if skip || !hosts_blocked() {
-            with(&app, |c| {
-                c.stale_hosts = false;
-                c.hosts_status = json!({ "state": "none", "message": "" });
+        let mut allowed = true;
+        let mut prompts = 0;
+        loop {
+            let ask = with(&app, |c| {
+                let done = settle_hosts(c, &text);
+                let ask = !done
+                    && allowed
+                    && prompts < 3
+                    && text.as_ref().is_ok_and(|t| prepare_hosts(c, &file, t));
+                if !ask {
+                    let _ = std::fs::remove_file(&file);
+                    c.hosts_busy = false;
+                }
+                // still blocked after the session and nobody is asking: the home page offers to unblock
+                c.stale_hosts = !done && !ask && c.session.is_none();
                 push_data(&app, c);
+                ask
             });
-            return;
+            if !ask {
+                return;
+            }
+            prompts += 1;
+            allowed = winapi::copy_to_hosts(&file).is_ok();
+            text = winapi::read_hosts();
         }
-        set_hosts_status(
-            &app,
-            "pending",
-            &i18n::t(lang_of(&app), "hosts_releasing", &[]),
-        );
-        let ok = apply_block(&[]);
-        with(&app, |c| {
-            c.stale_hosts = !ok;
-            c.hosts_status = if ok {
-                json!({ "state": "none", "message": "" })
-            } else {
-                json!({ "state": "failed", "message": tx(c, "hosts_release_failed", &[]) })
-            };
-            push_data(&app, c);
-        });
     });
+}
+
+/// Compare the hosts file with what the session needs and note the outcome. True when nothing is left to do.
+fn settle_hosts(ctl: &mut Ctl, text: &std::io::Result<String>) -> bool {
+    let sites = sites_to_block(ctl);
+    let n = sites.as_array().map_or(0, Vec::len);
+    let domains = hosts::domains(sites);
+    let done = match text {
+        Ok(text) => hosts::blocks_exactly(text, &domains),
+        // it cannot be read, which only matters when there is something to block or unblock
+        Err(_) => domains.is_empty() && ctl.hosts_status["state"] == "none",
+    };
+    let (state, message) = match (done, domains.is_empty()) {
+        (true, true) => ("none", String::new()),
+        (true, false) => ("active", tx(ctl, "hosts_on", &[("n", n.to_string())])),
+        (false, true) => ("failed", tx(ctl, "hosts_release_failed", &[])),
+        (false, false) => ("failed", tx(ctl, "hosts_failed", &[])),
+    };
+    ctl.hosts_status = json!({ "state": state, "message": message });
+    done
 }
 
 fn engage(app: &AppHandle, ctl: &mut Ctl) {
@@ -1061,7 +1047,7 @@ fn engage(app: &AppHandle, ctl: &mut Ctl) {
             && (s_of(p, "appMode") != "off" || (close_tabs && has_tab_rules));
     }
     tick_locked(app, ctl);
-    spawn_apply_hosts(app);
+    sync_hosts(app);
     push_data(app, ctl);
 }
 
@@ -1182,7 +1168,7 @@ fn finish(app: &AppHandle, ctl: &mut Ctl, completed: bool, emergency: Option<&st
         ("toast_early", "warn")
     };
     toast(app, &tx(ctl, key, &[]), kind);
-    spawn_release_hosts(app);
+    sync_hosts(app);
 }
 
 // ───────────────────────── IPC ─────────────────────────
@@ -1372,7 +1358,7 @@ fn handle(app: &AppHandle, channel: &str, args: &[Value]) -> Value {
             persist(ctl);
             let msg = tx(ctl, "toast_pause", &[("min", minutes.to_string())]);
             toast(app, &msg, "ok");
-            spawn_release_hosts(app); // reopen the sites during the pause (Windows asks permission)
+            sync_hosts(app); // reopen the sites during the pause (Windows asks permission)
             tick_locked(app, ctl);
             json!({ "ok": true })
         }
@@ -1390,7 +1376,7 @@ fn handle(app: &AppHandle, channel: &str, args: &[Value]) -> Value {
         }
         "hosts:clean" => {
             if ctl.session.is_none() {
-                spawn_release_hosts(app);
+                sync_hosts(app);
             }
             json!({ "ok": true })
         }
@@ -1500,15 +1486,8 @@ async fn ipc(app: AppHandle, channel: String, args: Vec<Value>) -> Result<Value,
                     }
                 }
             }
-            let has_sites = hosts_text::expand_domains(
-                profile
-                    .get("blockedSites")
-                    .cloned()
-                    .unwrap_or_else(|| json!([])),
-            )
-            .ok()
-            .and_then(|v| v.as_array().map(|a| !a.is_empty()))
-            .unwrap_or(false);
+            let sites = profile.get("blockedSites").cloned().unwrap_or_default();
+            let has_sites = !hosts::domains(sites).is_empty();
             Ok(json!({ "ok": true, "toClose": to_close, "sites": has_sites, "profile": profile }))
         }
         _ => {
@@ -1613,9 +1592,9 @@ fn restore_or_start(app: &AppHandle, hidden: bool) {
             .filter(|a| !a.is_null())
             .cloned()
         else {
-            if !ctl.skip_hosts && hosts_blocked() {
-                ctl.stale_hosts = true; // leftover website block from an earlier session
-            }
+            // leftover website block from an earlier session
+            ctl.stale_hosts = !ctl.skip_hosts
+                && winapi::read_hosts().is_ok_and(|text| !hosts::blocks_exactly(&text, &[]));
             return false;
         };
         // An interrupted session (app killed, power cut): the time away still counts, unless it was paused.
@@ -1670,6 +1649,7 @@ fn main() {
         dev: std::env::var("DL_DEV").is_ok_and(|v| v == "1"),
         skip_hosts: std::env::var("DL_NOHOSTS").is_ok_and(|v| v == "1"),
         hosts_status: json!({ "state": "none", "message": "" }),
+        hosts_busy: false,
         stale_hosts: false,
         last_key: None,
         last_phase: None,

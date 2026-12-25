@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::os::windows::ffi::OsStringExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use base64::Engine as _;
 use disturbless_core::hosts;
@@ -517,28 +517,23 @@ pub fn read_hosts() -> std::io::Result<String> {
     }
 }
 
-/// Write the hosts file through a hidden elevated `cmd` (Windows asks the user for permission).
-pub fn write_hosts_elevated(content: &str) -> Result<(), String> {
-    let tmp = std::env::temp_dir().join(format!(
-        "disturbless-hosts-{}-{}.txt",
-        std::process::id(),
-        now_ms()
-    ));
-    std::fs::write(&tmp, hosts::encode(content)).map_err(|e| e.to_string())?;
-    let params = format!(
-        "/c copy /y \"{}\" \"{}\" >nul && ipconfig /flushdns >nul",
-        tmp.display(),
-        hosts_path().display()
-    );
-    let result = run_elevated("cmd.exe", &params, 120_000);
-    let _ = std::fs::remove_file(&tmp);
-    result
+/// Put `text` in `file`, ready for `copy_to_hosts`. The file is swapped in whole, so it can be replaced while Windows
+/// is still asking for permission.
+pub fn stage_hosts(file: &Path, text: &str) -> std::io::Result<()> {
+    let new = file.with_extension("new");
+    std::fs::write(&new, hosts::encode(text))?;
+    std::fs::rename(&new, file)
 }
 
-fn now_ms() -> u128 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis())
+/// Copy `file` over the hosts file through a hidden elevated `cmd`. Windows asks the user for permission, which can
+/// take minutes; what counts is what `file` holds when they say yes.
+pub fn copy_to_hosts(file: &Path) -> Result<(), String> {
+    let params = format!(
+        "/c copy /y \"{}\" \"{}\" >nul && ipconfig /flushdns >nul",
+        file.display(),
+        hosts_path().display()
+    );
+    run_elevated("cmd.exe", &params, 120_000)
 }
 
 fn run_elevated(exe: &str, params: &str, timeout_ms: u32) -> Result<(), String> {

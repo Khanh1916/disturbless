@@ -63,7 +63,6 @@ fn table(key: &str) -> Option<(&'static str, &'static str)> {
             "Phiên đã kết thúc sớm — không tính vào streak.",
             "The session ended early and does not count towards your streak.",
         ),
-        "hosts_active" => ("Đang chặn website.", "Websites are blocked."),
         "hosts_pending" => (
             "Windows sắp hỏi xin phép để chặn trang web. Bạn bấm “Có” nhé.",
             "Windows is about to ask for permission to block websites. Please click “Yes”.",
@@ -139,7 +138,6 @@ mod tests {
         "toast_emergency",
         "toast_done",
         "toast_early",
-        "hosts_active",
         "hosts_pending",
         "hosts_on",
         "hosts_failed",

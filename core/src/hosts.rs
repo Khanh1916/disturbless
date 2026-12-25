@@ -1,4 +1,9 @@
-//! Reading and writing the hosts file without losing anything in it. The block itself is made by `hosts_text`.
+//! Reading, comparing and writing the hosts file without losing anything in it. The block itself is made by the
+//! verified text functions in `hosts_text`.
+
+use serde_json::{Value, json};
+
+use crate::hosts_text::{self, BEGIN};
 
 /// Bytes 0x80 to 0xFF that are not UTF-8 travel as the last private characters of Unicode, which nobody uses.
 const RAW: u32 = 0x10_FF00;
@@ -31,11 +36,40 @@ pub fn encode(text: &str) -> Vec<u8> {
     out
 }
 
+/// Every name to block for a list of sites.
+pub fn domains(sites: Value) -> Vec<String> {
+    let all = hosts_text::expand_domains(sites).unwrap_or_default();
+    all.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|d| d.as_str().map(str::to_string))
+        .collect()
+}
+
+/// The hosts file `text`, blocking exactly `domains` (none: without our block).
+pub fn blocking(text: &str, domains: &[String]) -> String {
+    match hosts_text::with_block(json!(text), json!(domains)) {
+        Ok(Value::String(new)) => new,
+        _ => text.to_string(),
+    }
+}
+
+/// Whether `text` already blocks exactly `domains`. A block left over from another session does not count.
+pub fn blocks_exactly(text: &str, domains: &[String]) -> bool {
+    match text.matches(BEGIN).count() {
+        0 => domains.is_empty(),
+        1 => !domains.is_empty() && text.contains(blocking("", domains).trim()),
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hosts_text::{has_block, with_block};
-    use serde_json::json;
+
+    fn names(list: &[&str]) -> Vec<String> {
+        list.iter().map(|d| (*d).to_string()).collect()
+    }
 
     #[test]
     fn any_bytes_survive_reading_and_writing() {
@@ -55,13 +89,38 @@ mod tests {
     #[test]
     fn a_block_comes_and_goes_around_an_old_encoding() {
         let mine = b"# m\xE1y in\r\n10.0.0.5 printer\r\n";
-        let on = with_block(json!(decode(mine)), json!(["a.com"])).unwrap();
-        let bytes = encode(on.as_str().unwrap());
+        let bytes = encode(&blocking(&decode(mine), &names(&["a.com"])));
         assert!(bytes.starts_with(mine));
 
         let again = decode(&bytes);
-        assert_eq!(has_block(json!(again)).unwrap(), true);
-        let off = with_block(json!(again), json!([])).unwrap();
-        assert_eq!(encode(off.as_str().unwrap()), mine);
+        assert!(blocks_exactly(&again, &names(&["a.com"])));
+        assert_eq!(encode(&blocking(&again, &[])), mine);
+    }
+
+    #[test]
+    fn only_the_wanted_block_counts_as_done() {
+        let mine = "127.0.0.1 my-dev.local\r\n";
+        let (a, b) = (names(&["a.com", "www.a.com"]), names(&["b.com"]));
+        assert!(blocks_exactly(mine, &[]));
+        assert!(!blocks_exactly(mine, &a));
+
+        let on = blocking(mine, &a);
+        assert!(blocks_exactly(&on, &a));
+        assert!(!blocks_exactly(&on, &a[..1]), "one name too many");
+        assert!(!blocks_exactly(&on, &b), "left over from another session");
+        assert!(!blocks_exactly(&on, &[]));
+
+        // the user's own edits around the block do not matter, a second block does
+        assert!(blocks_exactly(&format!("{on}\n\n\n10.0.0.5 printer"), &a));
+        assert!(!blocks_exactly(&format!("{on}{}", blocking("", &b)), &a));
+    }
+
+    #[test]
+    fn domains_adds_the_usual_prefixes_and_drops_nonsense() {
+        assert_eq!(
+            domains(json!(["https://www.A.com/x", "rác"])),
+            ["a.com", "www.a.com", "m.a.com"]
+        );
+        assert!(domains(Value::Null).is_empty());
     }
 }
