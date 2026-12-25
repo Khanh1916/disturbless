@@ -6,6 +6,7 @@
 //! `test/core.test.js`.
 
 pub mod engine;
+pub mod hosts;
 pub mod hosts_text;
 pub mod js;
 pub mod jsstr;

@@ -10,6 +10,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Force-closing a blocked app no longer takes down other programs that app had started, or Disturbless itself when it was opened from that app.
 - The description of the Medium level now says that apps refusing to close are force-closed, as they always were.
 - A damaged data file (after a power cut, for example) no longer wipes your history. The app goes back to a spare copy it now keeps, tells you, and leaves the damaged file next to it.
+- Blocking websites can no longer wipe your own lines in the hosts file when that file cannot be read, and comments saved in an old encoding stay as they are.
 
 ## [0.1.0] - 2026-11-20
 

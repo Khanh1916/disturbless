@@ -10,6 +10,7 @@ use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
 
 use base64::Engine as _;
+use disturbless_core::hosts;
 use disturbless_core::procs::{self, Proc};
 use windows::Win32::Foundation::{CloseHandle, FALSE, HWND, LPARAM, TRUE, WAIT_OBJECT_0};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
@@ -498,10 +499,22 @@ pub fn hosts_path() -> PathBuf {
     root.join(r"System32\drivers\etc\hosts")
 }
 
-pub fn read_hosts() -> String {
-    std::fs::read(hosts_path())
-        .map(|b| String::from_utf8_lossy(&b).into_owned())
-        .unwrap_or_default()
+/// The hosts file as text (empty when the machine has none). An error must never be taken for an empty file: writing
+/// that back would wipe the user's own lines.
+pub fn read_hosts() -> std::io::Result<String> {
+    let mut tries = 0;
+    loop {
+        match std::fs::read(hosts_path()) {
+            Ok(bytes) => return Ok(hosts::decode(&bytes)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(String::new()),
+            // a virus scanner or an editor may be holding it for a moment
+            Err(_) if tries < 10 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            Err(e) => return Err(e),
+        }
+    }
 }
 
 /// Write the hosts file through a hidden elevated `cmd` (Windows asks the user for permission).
@@ -511,7 +524,7 @@ pub fn write_hosts_elevated(content: &str) -> Result<(), String> {
         std::process::id(),
         now_ms()
     ));
-    std::fs::write(&tmp, content).map_err(|e| e.to_string())?;
+    std::fs::write(&tmp, hosts::encode(content)).map_err(|e| e.to_string())?;
     let params = format!(
         "/c copy /y \"{}\" \"{}\" >nul && ipconfig /flushdns >nul",
         tmp.display(),

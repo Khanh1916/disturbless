@@ -942,14 +942,19 @@ fn set_hosts_status(app: &AppHandle, state: &str, message: &str) {
 }
 
 fn hosts_blocked() -> bool {
-    hosts_text::has_block(json!(winapi::read_hosts()))
-        .ok()
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false)
+    winapi::read_hosts().is_ok_and(|text| {
+        hosts_text::has_block(json!(text))
+            .ok()
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+    })
 }
 
 fn apply_block(domains: &[String]) -> bool {
-    let Ok(content) = hosts_text::with_block(json!(winapi::read_hosts()), json!(domains)) else {
+    let Ok(text) = winapi::read_hosts() else {
+        return false;
+    };
+    let Ok(content) = hosts_text::with_block(json!(text), json!(domains)) else {
         return false;
     };
     let wrote = winapi::write_hosts_elevated(content.as_str().unwrap_or("")).is_ok();
