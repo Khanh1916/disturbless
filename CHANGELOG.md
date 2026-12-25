@@ -14,6 +14,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Stopping, pausing or resuming a session while Windows is still asking for permission no longer leaves websites blocked afterwards, or unblocked during the session.
 - A block left over from an earlier session is replaced by the websites you picked, instead of being taken for them.
 
+### Security
+
+- The command that asks for administrator rights is started by its full path, so a file named `cmd.exe` placed next to the app cannot run in its place.
+
 ## [0.1.0] - 2026-11-20
 
 First public release. The app began as an Electron prototype and was rewritten in Rust with Tauri.

@@ -24,6 +24,7 @@ use windows::Win32::Storage::FileSystem::{
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
+use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::Win32::System::Threading::{
     GetExitCodeProcess, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
@@ -493,10 +494,18 @@ pub fn list_apps_rich() -> Vec<RichApp> {
 
 // ───────────────────────── hosts file ─────────────────────────
 
+/// `C:\Windows\System32`, asked from Windows itself: an environment variable could point somewhere else.
+fn system_dir() -> PathBuf {
+    let mut buf = [0u16; 260];
+    let n = unsafe { GetSystemDirectoryW(Some(&mut buf)) } as usize;
+    if n == 0 || n > buf.len() {
+        return PathBuf::from(r"C:\Windows\System32");
+    }
+    PathBuf::from(OsString::from_wide(&buf[..n]))
+}
+
 pub fn hosts_path() -> PathBuf {
-    let root =
-        std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
-    root.join(r"System32\drivers\etc\hosts")
+    system_dir().join(r"drivers\etc\hosts")
 }
 
 /// The hosts file as text (empty when the machine has none). An error must never be taken for an empty file: writing
@@ -526,25 +535,30 @@ pub fn stage_hosts(file: &Path, text: &str) -> std::io::Result<()> {
 }
 
 /// Copy `file` over the hosts file through a hidden elevated `cmd`. Windows asks the user for permission, which can
-/// take minutes; what counts is what `file` holds when they say yes.
+/// take minutes; what counts is what `file` holds when they say yes. Everything that runs elevated is named by its
+/// full path (and `/d` skips start-up commands from the registry), so no other program can take its place.
 pub fn copy_to_hosts(file: &Path) -> Result<(), String> {
+    let dir = system_dir();
     let params = format!(
-        "/c copy /y \"{}\" \"{}\" >nul && ipconfig /flushdns >nul",
+        "/d /c copy /y \"{}\" \"{}\" >nul && \"{}\" /flushdns >nul",
         file.display(),
-        hosts_path().display()
+        hosts_path().display(),
+        dir.join("ipconfig.exe").display()
     );
-    run_elevated("cmd.exe", &params, 120_000)
+    run_elevated(&dir.join("cmd.exe"), &params, &dir, 120_000)
 }
 
-fn run_elevated(exe: &str, params: &str, timeout_ms: u32) -> Result<(), String> {
+fn run_elevated(exe: &Path, params: &str, dir: &Path, timeout_ms: u32) -> Result<(), String> {
     unsafe {
-        let (verb, file, args) = (wide("runas"), wide(exe), wide(params));
+        let (verb, args) = (wide("runas"), wide(params));
+        let (file, dir) = (wide(&exe.to_string_lossy()), wide(&dir.to_string_lossy()));
         let mut info = SHELLEXECUTEINFOW {
             cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
             fMask: SEE_MASK_NOCLOSEPROCESS,
             lpVerb: PCWSTR(verb.as_ptr()),
             lpFile: PCWSTR(file.as_ptr()),
             lpParameters: PCWSTR(args.as_ptr()),
+            lpDirectory: PCWSTR(dir.as_ptr()),
             nShow: SW_HIDE.0,
             ..Default::default()
         };
