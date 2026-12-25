@@ -1641,6 +1641,21 @@ fn restore_or_start(app: &AppHandle, hidden: bool) {
     }
 }
 
+/// Tell the user when the data file could not be used, instead of silently showing an empty history.
+fn report_damage(app: &AppHandle) {
+    with(app, |ctl| {
+        let Some(d) = &ctl.store.damage else { return };
+        let (title, body) = if d.restored {
+            ("n_restored_title", "n_restored_body")
+        } else {
+            ("n_damaged_title", "n_damaged_body")
+        };
+        let file = d.kept_as.file_name().unwrap_or_default().to_string_lossy();
+        let body = tx(ctl, body, &[("file", file.into_owned())]);
+        notify(app, &tx(ctl, title, &[]), &body);
+    });
+}
+
 fn main() {
     let dir = data_dir();
     let store = Store::open(dir.join("disturbless.json"));
@@ -1690,6 +1705,7 @@ fn main() {
             build_tray(&handle);
             spawn_loops(&handle);
             restore_or_start(&handle, hidden);
+            after(&handle, 3000, report_damage); // by then the page has picked the language of a new install
             Ok(())
         })
         .build(tauri::generate_context!())

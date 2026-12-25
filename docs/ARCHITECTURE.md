@@ -12,7 +12,7 @@
 - **One controller, one lock.** `main.rs` keeps all state in `Ctl` behind a `Mutex`, accessed via `with(app, |ctl| ...)`. Never call `with` while already inside `with` (deadlock). Window creation/destruction is queued to the main thread with `on_main`; delayed work uses `after`.
 - **Three background threads** (started in `spawn_loops`): a 1 s session tick, a ~1 s watcher (`winapi::list_windows` + `foreground`, only while `watcher_on`), and a 500 ms keeper that re-asserts the lock screen on top. Hosts-file work runs in its own threads because UAC can take a long time.
 - **Time** is monotonic (`engine::mono_now`), so changing the system clock cannot shorten a session. Wall-clock time is only used for stats and for crediting time while the app was closed (`restore_or_start`, except while paused).
-- **Persistence** is JSON, written atomically (`store.rs`), same shape as the old Electron version so existing data keeps working. The running session is saved every 5 ticks as `active` and restored on start.
+- **Persistence** is JSON, same shape as the old Electron version so existing data keeps working. `store.rs` flushes each save to disk before it replaces the old file, then writes the same text to `disturbless.backup.json`. A file that cannot be read at startup is replaced by that copy (or the defaults), moved to `disturbless.damaged-<date>.json`, and the user is told; it is never written over. The running session is saved every 5 ticks as `active` and restored on start.
 
 ## Session flow
 

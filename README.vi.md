@@ -34,7 +34,7 @@ Tải `Disturbless.exe` ở [trang release mới nhất](https://github.com/Khan
 
 File chưa code-sign nên lần đầu mở có thể SmartScreen sẽ cảnh báo. Bạn có thể check mã hash SHA-256 trên trang release để đối chiếu đúng file build từ repo này.
 
-Dữ liệu lưu tại `%APPDATA%\disturbless\disturbless.json`.
+Dữ liệu lưu tại `%APPDATA%\disturbless\disturbless.json`, kèm một bản sao dự phòng ngay bên cạnh.
 
 ## Cơ chế chặn
 

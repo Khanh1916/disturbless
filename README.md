@@ -34,7 +34,7 @@ Download `Disturbless.exe` from the [latest release](https://github.com/Khanh191
 
 The file is not code-signed yet, so SmartScreen may warn you the first time. Compare the SHA-256 on the release page if you want to be sure the file is the one built from this repository.
 
-Your data lives in `%APPDATA%\disturbless\disturbless.json`.
+Your data lives in `%APPDATA%\disturbless\disturbless.json`, with a spare copy next to it.
 
 ## How blocking works
 

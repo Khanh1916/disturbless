@@ -9,6 +9,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The app no longer freezes without a window when it is opened again while a session is still running, for example after a restart or a power cut.
 - Force-closing a blocked app no longer takes down other programs that app had started, or Disturbless itself when it was opened from that app.
 - The description of the Medium level now says that apps refusing to close are force-closed, as they always were.
+- A damaged data file (after a power cut, for example) no longer wipes your history. The app goes back to a spare copy it now keeps, tells you, and leaves the damaged file next to it.
 
 ## [0.1.0] - 2026-11-20
 
