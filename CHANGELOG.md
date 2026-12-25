@@ -20,6 +20,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Apps from the Microsoft Store that run inside a Windows frame, such as Calculator or Media Player, can now be blocked and allowed like any other app. "Only allow apps I pick" closes them unless you pick them.
 - "Only allow apps I pick" no longer takes invisible overlays, such as NVIDIA's, for open apps.
 - The lock screen covers the whole screen. It used to leave a thin strip on the left.
+- With the largest text, the page where you choose what to block no longer scrolls sideways.
 
 ### Security
 

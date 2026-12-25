@@ -72,7 +72,7 @@ h2 { font-size: 21px; margin: 0 0 12px; font-weight: 800; display: flex; align-i
 .choice.wide .tick { position: static; flex: none; margin-left: auto; }
 .choice.wide .txt { flex: 1; min-width: 0; }
 .stack { display: grid; gap: 10px; }
-.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 10px; }
 .custom { display: flex; align-items: center; gap: 10px; margin-top: 16px; flex-wrap: wrap; color: var(--muted); }
 .num { width: 100px; padding: 9px 12px; font: inherit; font-weight: 800; font-size: 19px; text-align: center; border: 1.5px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); }
 .wiz-nav { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-top: 30px; }
