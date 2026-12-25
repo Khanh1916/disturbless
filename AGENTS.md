@@ -6,7 +6,7 @@ Disturbless is a Windows focus-lock app: the user picks a duration and cannot qu
 
 ```powershell
 . .\scripts\dev\env.ps1                    # tools live on E:\tools; this sets env vars only, never PATH/registry
-cargo test --workspace                     # 48 tests, must pass
+cargo test --workspace                     # 70 tests, must pass
 cargo clippy --workspace --all-targets     # must be warning-free
 cargo fmt --all
 node scripts/dev/check-i18n.js             # vi/en keys and {placeholders} must match
@@ -33,7 +33,7 @@ The UI is embedded into the exe at build time: after editing anything in `render
 - Every user-visible string exists in Vietnamese and English: `renderer/i18n.js` (both dictionaries), `app/src/i18n.rs` (both columns), `core/src/persona.rs` and `phrases.rs`. Never hard-code UI text in `app.js` or `main.rs`. No emoji in the UI; add an SVG to `renderer/icons.js` instead.
 - IPC goes through one command, `ipc(channel, args)`, handled in `main.rs::handle`. A new channel needs: handler, `shim.js` entry, and validation of anything the page sends (the page must never be able to name an arbitrary process or path).
 - Safety invariants that must never regress: the app never closes itself or `SYSTEM_SAFE` processes; in allow-mode it never closes Windows-folder or unverifiable programs; Ctrl+W is only sent while the same browser window is in front and the title it shows at that moment is banned; the hosts block lives between the `# >>> DISTURBLESS BEGIN/END` markers and is removed when the session ends.
-- Rust edition 2024; `windows` crate 0.61 (`BOOL` is `windows::core::BOOL`). `unsafe` only in `winapi.rs`; `core/` is `forbid(unsafe_code)`.
+- Rust edition 2024; `windows` crate 0.62 (`BOOL` is `windows::core::BOOL`). `unsafe` only in `winapi.rs`; `core/` is `forbid(unsafe_code)`.
 
 ## Boundaries
 
