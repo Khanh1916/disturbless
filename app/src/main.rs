@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use disturbless_core::engine::{PhaseKind, Session, State};
 use disturbless_core::store::Store;
+use disturbless_core::tab_watch::{self, BannedTab, Seen};
 use disturbless_core::{hosts, persona, profile as prof, rules, stats, tabs, tz};
 use serde_json::{Map, Value, json};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -26,7 +27,6 @@ use tauri_plugin_notification::NotificationExt;
 
 const GRACE_MS: u64 = 5000; // warning before a forbidden app is closed
 const FORCE_MS: u64 = 4000; // after a polite close, kill it if it is still alive
-const TAB_GRACE_MS: u64 = 4000;
 const CAT_IMAGES: &str = env!("DL_CAT_IMAGES");
 const SHIM: &str = include_str!("shim.js");
 
@@ -37,13 +37,6 @@ struct PendingApp {
     closed: bool,
     forced: bool,
     closed_at: Instant,
-}
-
-struct PendingTab {
-    title: String,
-    pid: u32,
-    first: Instant,
-    closed: bool,
 }
 
 struct Ctl {
@@ -59,7 +52,7 @@ struct Ctl {
     last_phase: Option<PhaseKind>,
     tick_count: u64,
     pending: HashMap<u32, PendingApp>,
-    tab_pending: Option<PendingTab>,
+    tab_pending: Option<BannedTab>,
     quitting: bool,
     scold_active: bool,
     watcher_on: bool,
@@ -490,9 +483,9 @@ fn destroy_gate_window(app: &AppHandle) {
 /// The pause gate: when a forbidden app or tab shows up, a small card appears for a few seconds so the
 /// user can stop, breathe and say why they reached for it. It never lets the app stay open: the only
 /// way out is to close it (or to use the emergency button).
-fn show_gate(app: &AppHandle, ctl: &mut Ctl, kind: &str, name: &str, pid: u32, title: &str) {
+fn show_gate(app: &AppHandle, ctl: &mut Ctl, kind: &str, name: &str, w: &winapi::WinInfo) {
     let grace = if kind == "tab" {
-        TAB_GRACE_MS
+        tab_watch::GRACE.as_millis() as u64
     } else {
         GRACE_MS
     };
@@ -517,8 +510,7 @@ fn show_gate(app: &AppHandle, ctl: &mut Ctl, kind: &str, name: &str, pid: u32, t
     }
     ctl.gate_active = true;
     let is_tab = kind == "tab";
-    let payload =
-        json!({ "kind": kind, "name": name, "pid": pid, "title": title, "graceMs": grace });
+    let payload = json!({ "kind": kind, "name": name, "pid": w.pid, "graceMs": grace });
     on_main(app, move |app| {
         let handle = app.clone();
         let built = WebviewWindowBuilder::new(app, "gate", WebviewUrl::App("gate.html".into()))
@@ -550,25 +542,21 @@ fn show_gate(app: &AppHandle, ctl: &mut Ctl, kind: &str, name: &str, pid: u32, t
             with(app, |c| c.gate_active = false);
         }
     });
-    let (tab_pid, tab_title) = (pid, title.to_string());
+    let (window, name) = (w.window, name.to_string());
     after(app, grace + 600, move |app| {
         if is_tab {
             // time is up and nobody pressed "close": hand the focus back to the browser while we still own it,
             // so that closing the tab does not depend on where Windows puts the focus after the gate is gone
-            let pending = with(app, |c| {
-                c.tab_pending
-                    .as_mut()
-                    .filter(|t| t.pid == tab_pid && t.title == tab_title && !t.closed)
-                    .map(|t| t.closed = true)
-                    .is_some()
+            let mine = with(app, |c| {
+                let tab = c.tab_pending.as_mut();
+                tab.is_some_and(|t| t.is(window, &name) && t.claim(Instant::now()))
             });
-            winapi::focus_process(tab_pid);
+            winapi::focus_window(window);
             destroy_gate_window(app);
             with(app, |c| c.gate_active = false);
-            if pending {
+            if mine {
                 std::thread::sleep(Duration::from_millis(350));
-                let r = winapi::close_active_tab(tab_pid, &tab_title);
-                log(&format!("gate timeout close tab pid={tab_pid} -> {r}"));
+                close_tab(app, window, &name, "gate timeout");
             }
         } else {
             destroy_gate_window(app);
@@ -755,7 +743,8 @@ enum Act {
     Soft(u32),
     /// The program to end, and the names on the block list (its helpers on that list go with it).
     Force(u32, Vec<String>),
-    CloseTab(u32, String),
+    /// The browser window, and the banned name its title showed.
+    CloseTab(isize, String),
 }
 
 fn run_actions(app: &AppHandle, actions: Vec<Act>) {
@@ -763,15 +752,51 @@ fn run_actions(app: &AppHandle, actions: Vec<Act>) {
         match a {
             Act::Soft(pid) => winapi::close_process(pid),
             Act::Force(pid, blocked) => winapi::end_process(pid, &blocked),
-            Act::CloseTab(pid, title) => {
-                let _ = app;
-                std::thread::spawn(move || {
-                    let r = winapi::close_active_tab(pid, &title);
-                    log(&format!("close tab pid={pid} title={title:?} -> {r}"));
-                });
+            Act::CloseTab(window, name) => {
+                let app = app.clone();
+                std::thread::spawn(move || close_tab(&app, window, &name, "watcher"));
             }
         }
     }
+}
+
+/// Close the tab whose title named `name`, as soon as its browser window is in front. Some sites keep changing their
+/// title (a new message, the next video), so the title is judged again right before Ctrl+W: whatever tab is there by
+/// then, only one that is banned gets closed.
+fn close_tab(app: &AppHandle, window: isize, name: &str, why: &str) {
+    let ours = |c: &Ctl| c.tab_pending.as_ref().is_some_and(|t| t.is(window, name));
+    let banned = |title: &str| {
+        with(app, |c| {
+            let hit = c
+                .session
+                .as_ref()
+                .and_then(|s| banned_name(&s.profile, title));
+            ours(c) && hit.as_deref() == Some(name)
+        })
+    };
+    for _ in 0..30 {
+        let title = winapi::title_in_front(window).filter(|t| banned(t));
+        let Some(title) = title else {
+            std::thread::sleep(Duration::from_millis(100));
+            continue;
+        };
+        let r = winapi::close_active_tab(window, &title);
+        log(&format!("{why}: close tab {title:?} -> {r}"));
+        // once it is gone, whatever shows up next is a new tab, also when it is the same site
+        for _ in 0..10 {
+            std::thread::sleep(Duration::from_millis(100));
+            if winapi::title_in_front(window).as_deref() != Some(title.as_str()) {
+                with(app, |c| {
+                    if ours(c) {
+                        c.tab_pending = None;
+                    }
+                });
+                return;
+            }
+        }
+        return;
+    }
+    log(&format!("{why}: close tab {name:?} -> not in front"));
 }
 
 fn windows_json(list: &[winapi::WinInfo]) -> Value {
@@ -856,9 +881,21 @@ fn on_windows(app: &AppHandle, ctl: &mut Ctl, list: &[winapi::WinInfo]) -> Vec<A
         }
         let label = winapi::display_name(&path, &name);
         offend(app, ctl, "app", &label);
-        show_gate(app, ctl, "app", &label, pid, "");
+        if let Some(w) = list.iter().find(|w| w.pid == pid) {
+            show_gate(app, ctl, "app", &label, w);
+        }
     }
     actions
+}
+
+/// The banned name in a browser window title, if any.
+fn banned_name(p: &Value, title: &str) -> Option<String> {
+    let (brands, sites) = (
+        strings_of(p, "blockedTitles"),
+        strings_of(p, "blockedSites"),
+    );
+    let hit = tabs::match_banned(title.to_string(), brands, sites).ok()?;
+    hit.as_str().map(str::to_string)
 }
 
 fn on_foreground(app: &AppHandle, ctl: &mut Ctl, fg: Option<winapi::WinInfo>) -> Vec<Act> {
@@ -894,44 +931,21 @@ fn on_foreground(app: &AppHandle, ctl: &mut Ctl, fg: Option<winapi::WinInfo>) ->
         // browsers briefly show an untitled window (e.g. while another window opens): not a verdict either way
         return Vec::new();
     }
-    let hit = tabs::match_banned(
-        fg.title.clone(),
-        strings_of(p, "blockedTitles"),
-        strings_of(p, "blockedSites"),
-    )
-    .ok()
-    .and_then(|v| v.as_str().map(str::to_string));
-    let Some(hit) = hit else {
-        ctl.tab_pending = None;
-        return Vec::new();
-    };
-    let now = Instant::now();
-    let mut actions = Vec::new();
-    match &mut ctl.tab_pending {
-        Some(t) if t.title == fg.title => {
-            let waited = now.duration_since(t.first);
-            if !t.closed && waited >= Duration::from_millis(TAB_GRACE_MS) {
-                t.closed = true;
-                actions.push(Act::CloseTab(t.pid, t.title.clone()));
-            } else if t.closed && waited >= Duration::from_millis(9000) {
-                ctl.tab_pending = None; // could not close it (or you reopened it): count it as new
-            }
-        }
-        _ => {
-            ctl.tab_pending = Some(PendingTab {
-                title: fg.title.clone(),
-                pid: fg.pid,
-                first: now,
-                closed: false,
-            });
+    let hit = banned_name(p, &fg.title);
+    let (tab, now) = (&mut ctl.tab_pending, Instant::now());
+    let seen = tab_watch::look(tab, fg.window, fg.pid, hit.as_deref(), now);
+    match (seen, hit) {
+        (Seen::TimeUp, Some(hit)) => vec![Act::CloseTab(fg.window, hit)],
+        (Seen::New, Some(hit)) => {
             if let Some(s) = &mut ctl.session {
                 s.violations += 1;
             }
             offend(app, ctl, "app", &hit);
-            show_gate(app, ctl, "tab", &hit, fg.pid, &fg.title);
+            show_gate(app, ctl, "tab", &hit, &fg);
+            Vec::new()
         }
+        _ => Vec::new(),
     }
-    actions
 }
 
 // ── hosts file (blocks websites) ──
@@ -1391,14 +1405,15 @@ fn handle(app: &AppHandle, channel: &str, args: &[Value]) -> Value {
                 {
                     // Ctrl+W only works while the browser is in front. The gate was just clicked, so Windows
                     // lets us hand the focus straight back: wait for the gate to go, refocus, then close.
-                    t.closed = true;
-                    let title = t.title.clone();
+                    let mine = t.claim(Instant::now());
+                    let (app, window, name) = (app.clone(), t.window, t.name.clone());
                     std::thread::spawn(move || {
                         std::thread::sleep(Duration::from_millis(350));
-                        winapi::focus_process(pid);
-                        std::thread::sleep(Duration::from_millis(250));
-                        let r = winapi::close_active_tab(pid, &title);
-                        log(&format!("gate close tab pid={pid} -> {r}"));
+                        winapi::focus_window(window);
+                        if mine {
+                            std::thread::sleep(Duration::from_millis(250));
+                            close_tab(&app, window, &name, "gate button");
+                        }
                     });
                 }
             } else if let Some(e) = ctl.pending.get_mut(&pid) {

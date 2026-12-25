@@ -43,7 +43,7 @@ Windows has no way to stop an app before it opens, so Disturbless detects it and
 | Target | What happens |
 | --- | --- |
 | App | The pause gate appears, then after 5 seconds the app gets a polite close (`WM_CLOSE`). On the stricter levels it is force-closed 4 seconds later. |
-| Browser tab | The window title is parsed. A banned site name at the end of the title matches, so "Steam engine - Wikipedia" does not. After the gate, Ctrl+W is sent only if the same browser window with the same title is still in front. |
+| Browser tab | The window title is parsed. A banned site name at the end of the title matches, so "Steam engine - Wikipedia" does not. After the gate, Ctrl+W is sent only if the same browser window is in front and still shows a banned title. |
 | Website | Lines for `0.0.0.0` and `::` go into the hosts file between `# >>> DISTURBLESS BEGIN` and `# <<< DISTURBLESS END`. Windows asks for permission once at the start and once at the end. |
 
 If you decline the permission prompt, apps and tabs are still blocked.

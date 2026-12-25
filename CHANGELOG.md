@@ -13,6 +13,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Blocking websites can no longer wipe your own lines in the hosts file when that file cannot be read, and comments saved in an old encoding stay as they are.
 - Stopping, pausing or resuming a session while Windows is still asking for permission no longer leaves websites blocked afterwards, or unblocked during the session.
 - A block left over from an earlier session is replaced by the websites you picked, instead of being taken for them.
+- Tabs whose title keeps changing, such as a chat with new messages or a video list that plays on, are now closed too. They used to start a new warning every time.
 
 ### Security
 

@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use base64::Engine as _;
 use disturbless_core::hosts;
 use disturbless_core::procs::{self, Proc};
-use windows::Win32::Foundation::{CloseHandle, FALSE, HWND, LPARAM, TRUE, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, TRUE, WAIT_OBJECT_0};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteObject, GetDC, GetDIBits,
@@ -46,6 +46,8 @@ use windows::core::{BOOL, PCWSTR, PWSTR, w};
 
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct WinInfo {
+    /// The window handle.
+    pub window: isize,
     pub pid: u32,
     pub name: String,
     pub title: String,
@@ -141,7 +143,7 @@ fn pid_of(hwnd: HWND) -> u32 {
 
 unsafe extern "system" fn collect_main_windows(hwnd: HWND, lparam: LPARAM) -> BOOL {
     unsafe {
-        let found = &mut *(lparam.0 as *mut Vec<(u32, String)>);
+        let found = &mut *(lparam.0 as *mut Vec<(HWND, String)>);
         if !IsWindowVisible(hwnd).as_bool() {
             return TRUE;
         }
@@ -157,24 +159,25 @@ unsafe extern "system" fn collect_main_windows(hwnd: HWND, lparam: LPARAM) -> BO
         if title.is_empty() {
             return TRUE;
         }
-        found.push((pid_of(hwnd), title));
+        found.push((hwnd, title));
         TRUE
     }
 }
 
 /// One entry per process that has a visible main window with a title.
 pub fn list_windows() -> Vec<WinInfo> {
-    let mut found: Vec<(u32, String)> = Vec::new();
+    let mut found: Vec<(HWND, String)> = Vec::new();
     unsafe {
         let _ = EnumWindows(
             Some(collect_main_windows),
-            LPARAM((&mut found as *mut Vec<(u32, String)>) as isize),
+            LPARAM((&mut found as *mut Vec<(HWND, String)>) as isize),
         );
     }
     let names = process_names();
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
-    for (pid, title) in found {
+    for (hwnd, title) in found {
+        let pid = pid_of(hwnd);
         if pid == 0 || !seen.insert(pid) {
             continue;
         }
@@ -186,6 +189,7 @@ pub fn list_windows() -> Vec<WinInfo> {
                 .unwrap_or_default()
         });
         out.push(WinInfo {
+            window: hwnd.0 as isize,
             pid,
             name,
             title,
@@ -195,7 +199,7 @@ pub fn list_windows() -> Vec<WinInfo> {
     out
 }
 
-/// The active window: pid, process name, full title.
+/// The active window with its program and full title.
 pub fn foreground() -> Option<WinInfo> {
     let hwnd = unsafe { GetForegroundWindow() };
     if hwnd.is_invalid() {
@@ -205,6 +209,7 @@ pub fn foreground() -> Option<WinInfo> {
     let path = process_path(pid);
     let name = process_names().remove(&pid).unwrap_or_default();
     Some(WinInfo {
+        window: hwnd.0 as isize,
         pid,
         name,
         title: title_of(hwnd),
@@ -243,13 +248,16 @@ pub fn end_process(pid: u32, blocked: &[String]) {
     }
 }
 
-/// Close the tab being viewed with Ctrl+W, but only if the active window is still that browser with the
+/// The title of `window` if that is the active one.
+pub fn title_in_front(window: isize) -> Option<String> {
+    let hwnd = unsafe { GetForegroundWindow() };
+    (hwnd.0 as isize == window).then(|| title_of(hwnd))
+}
+
+/// Close the tab being viewed with Ctrl+W, but only if the active window is still that browser window with the
 /// very same title (so a different tab is never closed by mistake).
-pub fn close_active_tab(pid: u32, title: &str) -> &'static str {
-    let Some(fg) = foreground() else {
-        return "skipped";
-    };
-    if fg.pid != pid || fg.title != title {
+pub fn close_active_tab(window: isize, title: &str) -> &'static str {
+    if title_in_front(window).as_deref() != Some(title) {
         return "skipped";
     }
     let key = |vk: u16, up: bool| INPUT {
@@ -415,37 +423,9 @@ fn icon_png_base64(path: &str) -> String {
     }
 }
 
-struct FocusCtx {
-    pid: u32,
-    found: Option<HWND>,
-}
-
-unsafe extern "system" fn find_main_window(hwnd: HWND, lparam: LPARAM) -> BOOL {
-    unsafe {
-        let ctx = &mut *(lparam.0 as *mut FocusCtx);
-        let owned = GetWindow(hwnd, GW_OWNER).is_ok_and(|h| !h.is_invalid());
-        if pid_of(hwnd) == ctx.pid
-            && IsWindowVisible(hwnd).as_bool()
-            && !owned
-            && !title_of(hwnd).is_empty()
-        {
-            ctx.found = Some(hwnd);
-            return FALSE;
-        }
-        TRUE
-    }
-}
-
-/// Bring a program's main window to the front (allowed right after the user clicked one of our windows).
-pub fn focus_process(pid: u32) -> bool {
-    let mut ctx = FocusCtx { pid, found: None };
-    unsafe {
-        let _ = EnumWindows(
-            Some(find_main_window),
-            LPARAM((&mut ctx as *mut FocusCtx) as isize),
-        );
-        ctx.found.is_some_and(|h| SetForegroundWindow(h).as_bool())
-    }
+/// Bring a window to the front (allowed right after the user clicked one of our windows).
+pub fn focus_window(window: isize) -> bool {
+    unsafe { SetForegroundWindow(HWND(window as *mut _)).as_bool() }
 }
 
 /// A readable name for a program: its file description ("Microsoft Edge"), else its capitalised process name.

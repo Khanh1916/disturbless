@@ -17,5 +17,6 @@ pub mod profile;
 pub mod rules;
 pub mod stats;
 pub mod store;
+pub mod tab_watch;
 pub mod tabs;
 pub mod tz;

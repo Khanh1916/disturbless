@@ -43,7 +43,7 @@ Windows không chặn được app trước lúc nó mở, nên Disturbless phá
 | Mục tiêu | Cách xử lý |
 | --- | --- |
 | App | Pause gate hiện lên 5 giây, sau đó gửi tín hiệu đóng thông thường (`WM_CLOSE`). Ở các mức gắt hơn, 4 giây sau app sẽ bị force close. |
-| Tab trình duyệt | Parse tiêu đề cửa sổ để so khớp. Tên site bị cấm phải nằm ở cuối title mới tính là match, nên đọc bài kiểu `Steam engine - Wikipedia` sẽ không bị đóng nhầm. Qua khỏi pause gate, phím tắt Ctrl+W chỉ gửi đi nếu đúng cửa sổ trình duyệt đó và đúng title đó vẫn đang active ở trên cùng. |
+| Tab trình duyệt | Parse tiêu đề cửa sổ để so khớp. Tên site bị cấm phải nằm ở cuối title mới tính là match, nên đọc bài kiểu `Steam engine - Wikipedia` sẽ không bị đóng nhầm. Qua khỏi pause gate, phím tắt Ctrl+W chỉ gửi đi nếu đúng cửa sổ trình duyệt đó đang active ở trên cùng và title lúc đó vẫn là trang bị cấm. |
 | Website | Ghi các dòng trỏ domain về `0.0.0.0` và `::` vào file hosts, kẹp giữa hai marker `# >>> DISTURBLESS BEGIN` và `# <<< DISTURBLESS END`. Windows sẽ hiện prompt UAC xin quyền admin một lần lúc bắt đầu và một lần lúc kết thúc phiên. |
 
 Nếu từ chối prompt UAC sửa file hosts, app và tab trình duyệt vẫn bị chặn bình thường.
