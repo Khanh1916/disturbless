@@ -276,6 +276,64 @@ fn tabs_match_when_the_site_name_is_last() {
 }
 
 #[test]
+fn tabs_know_sites_that_write_their_name_in_their_own_way() {
+    let brands = ["Twitter", "Instagram", "Threads", "Steam", "Discord"];
+    for (title, brand) in [
+        ("(3) Trang chủ / X - Google Chrome", "Twitter"),
+        ("Home / X - Personal - Microsoft\u{200b} Edge", "Twitter"),
+        ("Lan on X: \"xin chào\" / X — Mozilla Firefox", "Twitter"),
+        (
+            "NASA (@nasa) • Instagram photos and videos - Google Chrome",
+            "Instagram",
+        ),
+        (
+            "NASA (@nasa) • Ảnh và video trên Instagram - Google Chrome",
+            "Instagram",
+        ),
+        (
+            "Lan (@lan) • Threads, bày tỏ nhiều hơn - Person 1 - Google Chrome",
+            "Threads",
+        ),
+        ("Counter-Strike 2 on Steam - Google Chrome", "Steam"),
+        ("Counter-Strike 2 trên Steam - Google Chrome", "Steam"),
+        (
+            "(2) Discord | #chung | Lớp 12A chuyên Toán niên khoá 2026 - Google Chrome",
+            "Discord",
+        ),
+        ("• Discord | Friends - Google Chrome", "Discord"),
+    ] {
+        assert_eq!(
+            matched(title, &brands, &[]).as_deref(),
+            Some(brand),
+            "{title}"
+        );
+    }
+    for title in [
+        "Cho đường thẳng d: x - 2y + 1 = 0 - Google Chrome",
+        "Giải phương trình 1 / x - 2 = 0 - Google Chrome",
+        "Mô hình giáo dục STEAM - Google Chrome",
+        "What is Discord | Some blog - Google Chrome",
+        "Từ vựng • Bài 5 - Google Chrome",
+    ] {
+        assert_eq!(matched(title, &brands, &[]), None, "{title}");
+    }
+}
+
+#[test]
+fn tabs_know_more_browser_windows_and_counters() {
+    let brands = ["YouTube", "Facebook"];
+    for title in [
+        "Mèo - YouTube — Mozilla Firefox Private Browsing",
+        "Mèo - YouTube — Mozilla Firefox (Duyệt web riêng tư)",
+        "Mèo - YouTube - Lan - Cốc Cốc",
+        "(20+) Facebook - Google Chrome",
+    ] {
+        assert!(matched(title, &brands, &[]).is_some(), "{title}");
+    }
+    assert!(tabs::is_browser("browser"));
+}
+
+#[test]
 fn tabs_do_not_confuse_articles_or_documents() {
     let brands = ["YouTube", "Steam"];
     assert_eq!(

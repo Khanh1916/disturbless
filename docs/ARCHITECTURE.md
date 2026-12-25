@@ -23,7 +23,7 @@ Leaving early: request -> cooldown (30 s / 2 min / 5 min by strictness) -> retyp
 ## Blocking
 
 - **Apps** (`rules::evaluate`): block-mode closes only listed apps; allow-mode closes everything not listed except Windows-folder programs and programs whose path cannot be read. `SYSTEM_SAFE` and the app itself are never touched in either mode. A violating app gets a pause gate and a 5 s grace (`GRACE_MS`), then `WM_CLOSE`; after 4 s more, if strictness allows (Medium and Strict), `TerminateProcess` on it and its helpers: processes below it that run the same program or are blocked by name (`procs::to_end`). Other programs it started stay open.
-- **Tabs** (`tabs::match_banned`): the foreground window of a known browser has its title parsed; a banned brand/domain at the END of the title matches (so "Steam engine - Wikipedia" does not). A title that keeps changing (new messages, the next video) stays one offence as long as the same window names the same site (`tab_watch`). After the grace, Ctrl+W is sent only while that same browser window is in front and its title, judged again at that moment, is still banned.
+- **Tabs** (`tabs::match_banned`): the foreground window of a known browser has its title parsed; a banned brand/domain at the END of the title matches (so "Steam engine - Wikipedia" does not). Sites that write their name in a way of their own ("Home / X", "… • Threads, Say more", "… on Steam", "Discord | #general") have a pattern each in `own_style`. A title that keeps changing (new messages, the next video) stays one offence as long as the same window names the same site (`tab_watch`). After the grace, Ctrl+W is sent only while that same browser window is in front and its title, judged again at that moment, is still banned.
 - **Websites**: hosts file with `0.0.0.0` and `::` lines for each domain (plus `www.` and `m.`), written through a hidden elevated `cmd` (UAC), called by its full path so that no other `cmd.exe` can run with admin rights. `sync_hosts` is the only code that changes it: it compares the block in the file with what the session needs now (nothing while paused) and asks Windows only when they differ. The user may take minutes to answer, so every change of the session while UAC is open refreshes the file that will be copied, and the result is read back afterwards. A file that cannot be read is never written. Failure is non-fatal; apps and tabs are still blocked.
 - **Pause gate** (`gate.html`, `show_gate`): shown for a new violation, never keeps the app open, records the reason in `ctl.distractions` -> history entry `distractions`. The tab gate must not take focus (the browser has to stay in front for Ctrl+W); on timeout `show_gate`'s timer refocuses the browser and closes the tab itself. Untitled browser windows are ignored by the watcher (they flicker while other windows open).
 
@@ -37,7 +37,7 @@ The project was converted from Electron/JS with rust-anything. Four modules are 
 
 | core module | JS original (`core-esm/`) | harness crate | recorded cases |
 |---|---|---|---|
-| `tabs.rs` | `tabs.js` | `rust/tabs-rs` | 1436/1436 match |
+| `tabs.rs` | `tabs.js` | `rust/tabs-rs` | 1564/1564 match |
 | `hosts_text.rs` | `hosts_pure.js` | `rust/hosts-pure-rs` | 253/253 |
 | `rules.rs` | `blocker_pure.js` | `rust/blocker-pure-rs` | 349/349 |
 | `stats.rs` | `stats.js` | `rust/stats-rs` | 128/160 (the rest are nonsensical inputs: timestamps given as strings/arrays) |

@@ -8,8 +8,20 @@
 
 import { domainParts } from './endings.js';
 
-export const BROWSERS = new Set(['chrome', 'msedge', 'firefox', 'brave', 'opera', 'vivaldi', 'iexplore', 'chromium']);
-const BROWSER_TAIL = /\s[-–—]\s(Google Chrome|Microsoft.{0,2}Edge|Mozilla Firefox|Brave|Opera|Vivaldi|Chromium)\s*$/i;
+// "browser" là tên tiến trình của Cốc Cốc.
+export const BROWSERS = new Set(['chrome', 'msedge', 'firefox', 'brave', 'opera', 'vivaldi', 'iexplore', 'chromium', 'browser']);
+// Cửa sổ riêng tư của Firefox có thêm chữ phía sau: "— Mozilla Firefox Private Browsing".
+const BROWSER_TAIL = /\s[-–—]\s(Google Chrome|Microsoft.{0,2}Edge|Mozilla Firefox[^-–—]*|Brave|Opera|Vivaldi|Chromium|Cốc Cốc)\s*$/i;
+
+// Vài trang ghi tên mình theo kiểu riêng, không đứng một mình ở cuối tiêu đề. Phân biệt hoa thường, vì "x" hay "STEAM"
+// còn có nghĩa khác. Đoạn " - …" ở cuối là tên hồ sơ trình duyệt.
+const OWN_STYLE = new Map([
+  ['twitter', / \/ X( [-–—] [^-–—]{1,30})?$/],          // "(3) Trang chủ / X"
+  ['steam', / (on|trên) Steam( [-–—] [^-–—]{1,30})?$/], // "Counter-Strike 2 on Steam"
+  ['discord', /^(\(\d+\+?\) |• )?Discord \| /],        // "(2) Discord | #chung | Lớp 12A"
+  ['instagram', /• [^•]*Instagram[^•]*$/],              // "Lan (@lan) • Ảnh và video trên Instagram"
+  ['threads', /• [^•]*Threads[^•]*$/],                  // "Lan (@lan) • Threads, bày tỏ nhiều hơn"
+]);
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -39,8 +51,8 @@ export function matchBanned(title, brands, domains) {
     if (new RegExp(`^(https?://)?(www\\.|m\\.)?${esc(d)}(/.*)?$`, 'i').test(t)) return d;
   }
   for (const b of brands || []) {
-    const re = new RegExp(`^(\\(\\d+\\)\\s*)?(.*?\\s*[-|–—/·:]\\s*)?${esc(b)}(\\s*[-–—]\\s[^-–—]{1,30})?$`, 'i');
-    if (re.test(t)) return b;
+    const re = new RegExp(`^(\\(\\d+\\+?\\)\\s*)?(.*?\\s*[-|–—/·:]\\s*)?${esc(b)}(\\s*[-–—]\\s[^-–—]{1,30})?$`, 'i');
+    if (re.test(t) || OWN_STYLE.get(b.toLowerCase())?.test(t)) return b;
   }
   return null;
 }

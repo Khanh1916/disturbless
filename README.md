@@ -18,7 +18,7 @@ It is built for people who are not technical. The common case takes one click, a
 
 - One-click sessions of 25, 50 or 90 minutes, or a short wizard for goal, length, breaks, what to block and how strict the cat should be.
 - Blocks apps by name (block-list) or allows only the apps you pick (allow-list). Windows programs and system processes are never touched.
-- Blocks websites through the hosts file, and closes the active browser tab when its title matches a banned site (Chrome, Edge, Firefox, Brave, Opera, Vivaldi).
+- Blocks websites through the hosts file, and closes the active browser tab when its title matches a banned site (Chrome, Edge, Firefox, Brave, Opera, Vivaldi, Cốc Cốc).
 - A pause gate: when a blocked app or tab shows up, a small card makes you stop for five seconds and say why you reached for it. The reasons feed the stats page.
 - Hard to leave on purpose: wait through a cooldown, then retype one to three sentences with pasting disabled. The cooldown and the length depend on the strictness level.
 - An emergency button for real life: pause for 10 minutes once per session, or end the session with a reason. Both are logged and neither breaks your streak.
@@ -78,7 +78,7 @@ Environment variables for testing only: `DL_DATA` (data folder), `DL_NOHOSTS=1` 
 | `docs/` | Architecture notes and the manual test recipes. |
 | `scripts/dev/` | Developer helper scripts. |
 
-The project began as an Electron app. I moved it to Rust with [rust-anything](https://github.com/erkamyaman/rust-anything): the tool recorded what the JavaScript returned on generated and hand-written inputs, and the Rust port had to match. The tab matcher agrees on 1436 of 1436 recorded cases, the hosts text on 253 of 253 and the blocking rules on 349 of 349. The stats module matches 128 of 160, and the other 32 are nonsensical inputs such as timestamps passed as strings. `docs/ARCHITECTURE.md` explains how to re-run the comparison.
+The project began as an Electron app. I moved it to Rust with [rust-anything](https://github.com/erkamyaman/rust-anything): the tool recorded what the JavaScript returned on generated and hand-written inputs, and the Rust port had to match. The tab matcher agrees on 1564 of 1564 recorded cases, the hosts text on 253 of 253 and the blocking rules on 349 of 349. The stats module matches 128 of 160, and the other 32 are nonsensical inputs such as timestamps passed as strings. `docs/ARCHITECTURE.md` explains how to re-run the comparison.
 
 ## Documentation
 

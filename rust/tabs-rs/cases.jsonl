@@ -1434,3 +1434,131 @@
 {"fn":"brandOf","args":["abc.net.com"],"ok":"net"}
 {"fn":"brandOf","args":["abc.com.ếu"],"ok":"abc"}
 {"fn":"brandOf","args":["abc.com.😀"],"ok":"abc"}
+{"fn":"matchBanned","args":["(3) Trang chủ / X - Google Chrome",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"Twitter"}
+{"fn":"pageTitle","args":["(3) Trang chủ / X - Google Chrome"],"ok":"(3) Trang chủ / X"}
+{"fn":"matchBanned","args":["Home / X - Personal - Microsoft​ Edge",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"Twitter"}
+{"fn":"pageTitle","args":["Home / X - Personal - Microsoft​ Edge"],"ok":"Home / X - Personal"}
+{"fn":"matchBanned","args":["Lan on X: \"xin chào\" / X — Mozilla Firefox",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"Twitter"}
+{"fn":"pageTitle","args":["Lan on X: \"xin chào\" / X — Mozilla Firefox"],"ok":"Lan on X: \"xin chào\" / X"}
+{"fn":"matchBanned","args":["Home / x - Google Chrome",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["Home / x - Google Chrome"],"ok":"Home / x"}
+{"fn":"matchBanned","args":["Home /X",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["Home /X"],"ok":"Home /X"}
+{"fn":"matchBanned","args":[" / X",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":[" / X"],"ok":"/ X"}
+{"fn":"matchBanned","args":["X",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["X"],"ok":"X"}
+{"fn":"matchBanned","args":["(3) X",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["(3) X"],"ok":"(3) X"}
+{"fn":"matchBanned","args":["A / X - ",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["A / X - "],"ok":"A / X -"}
+{"fn":"matchBanned","args":["A / X -  ",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["A / X -  "],"ok":"A / X -"}
+{"fn":"matchBanned","args":["A / X - 123456789012345678901234567890",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"Twitter"}
+{"fn":"pageTitle","args":["A / X - 123456789012345678901234567890"],"ok":"A / X - 123456789012345678901234567890"}
+{"fn":"matchBanned","args":["A / X - 1234567890123456789012345678901",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["A / X - 1234567890123456789012345678901"],"ok":"A / X - 1234567890123456789012345678901"}
+{"fn":"matchBanned","args":["A / X - 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"Twitter"}
+{"fn":"pageTitle","args":["A / X - 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"],"ok":"A / X - 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"}
+{"fn":"matchBanned","args":["A / X – a — b",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["A / X – a — b"],"ok":"A / X – a — b"}
+{"fn":"matchBanned","args":["A / X -a",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["A / X -a"],"ok":"A / X -a"}
+{"fn":"matchBanned","args":["A / X- a",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["A / X- a"],"ok":"A / X- a"}
+{"fn":"matchBanned","args":["NASA (@nasa) • Instagram photos and videos - Google Chrome",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"Instagram"}
+{"fn":"pageTitle","args":["NASA (@nasa) • Instagram photos and videos - Google Chrome"],"ok":"NASA (@nasa) • Instagram photos and videos"}
+{"fn":"matchBanned","args":["NASA (@nasa) • Ảnh và video trên Instagram - Personal - Microsoft​ Edge",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"Instagram"}
+{"fn":"pageTitle","args":["NASA (@nasa) • Ảnh và video trên Instagram - Personal - Microsoft​ Edge"],"ok":"NASA (@nasa) • Ảnh và video trên Instagram - Personal"}
+{"fn":"matchBanned","args":["Instagram • Direct",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["Instagram • Direct"],"ok":"Instagram • Direct"}
+{"fn":"matchBanned","args":["A •Instagram",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["A •Instagram"],"ok":"A •Instagram"}
+{"fn":"matchBanned","args":["A • instagram",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["A • instagram"],"ok":"A • instagram"}
+{"fn":"matchBanned","args":["A • b • Instagram",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"Instagram"}
+{"fn":"pageTitle","args":["A • b • Instagram"],"ok":"A • b • Instagram"}
+{"fn":"matchBanned","args":["A • Instagram • b",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["A • Instagram • b"],"ok":"A • Instagram • b"}
+{"fn":"matchBanned","args":["Lan (@lan) • Threads, bày tỏ nhiều hơn - Person 1 - Google Chrome",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"Threads"}
+{"fn":"pageTitle","args":["Lan (@lan) • Threads, bày tỏ nhiều hơn - Person 1 - Google Chrome"],"ok":"Lan (@lan) • Threads, bày tỏ nhiều hơn - Person 1"}
+{"fn":"matchBanned","args":["Home • Threads",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"Threads"}
+{"fn":"pageTitle","args":["Home • Threads"],"ok":"Home • Threads"}
+{"fn":"matchBanned","args":["Threads • Java",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["Threads • Java"],"ok":"Threads • Java"}
+{"fn":"matchBanned","args":["Counter-Strike 2 on Steam - Google Chrome",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"Steam"}
+{"fn":"pageTitle","args":["Counter-Strike 2 on Steam - Google Chrome"],"ok":"Counter-Strike 2 on Steam"}
+{"fn":"matchBanned","args":["Counter-Strike 2 trên Steam",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"Steam"}
+{"fn":"pageTitle","args":["Counter-Strike 2 trên Steam"],"ok":"Counter-Strike 2 trên Steam"}
+{"fn":"matchBanned","args":["Counter-Strike 2 on Steam - Lan",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"Steam"}
+{"fn":"pageTitle","args":["Counter-Strike 2 on Steam - Lan"],"ok":"Counter-Strike 2 on Steam - Lan"}
+{"fn":"matchBanned","args":["on Steam",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["on Steam"],"ok":"on Steam"}
+{"fn":"matchBanned","args":[" on Steam",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":[" on Steam"],"ok":"on Steam"}
+{"fn":"matchBanned","args":["Mô hình giáo dục STEAM",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["Mô hình giáo dục STEAM"],"ok":"Mô hình giáo dục STEAM"}
+{"fn":"matchBanned","args":["A on STEAM",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["A on STEAM"],"ok":"A on STEAM"}
+{"fn":"matchBanned","args":["A on Steam engines",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["A on Steam engines"],"ok":"A on Steam engines"}
+{"fn":"matchBanned","args":["(2) Discord | #chung | Lớp 12A - Google Chrome",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"Discord"}
+{"fn":"pageTitle","args":["(2) Discord | #chung | Lớp 12A - Google Chrome"],"ok":"(2) Discord | #chung | Lớp 12A"}
+{"fn":"matchBanned","args":["• Discord | Friends",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"Discord"}
+{"fn":"pageTitle","args":["• Discord | Friends"],"ok":"• Discord | Friends"}
+{"fn":"matchBanned","args":["(99+) Discord | a",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"Discord"}
+{"fn":"pageTitle","args":["(99+) Discord | a"],"ok":"(99+) Discord | a"}
+{"fn":"matchBanned","args":["(+) Discord | a",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["(+) Discord | a"],"ok":"(+) Discord | a"}
+{"fn":"matchBanned","args":["() Discord | a",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["() Discord | a"],"ok":"() Discord | a"}
+{"fn":"matchBanned","args":["(2)Discord | a",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["(2)Discord | a"],"ok":"(2)Discord | a"}
+{"fn":"matchBanned","args":["(2) Discord |a",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["(2) Discord |a"],"ok":"(2) Discord |a"}
+{"fn":"matchBanned","args":["Discord | ",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["Discord | "],"ok":"Discord |"}
+{"fn":"matchBanned","args":["What is Discord | Some blog",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["What is Discord | Some blog"],"ok":"What is Discord | Some blog"}
+{"fn":"matchBanned","args":["• (2) Discord | a",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["• (2) Discord | a"],"ok":"• (2) Discord | a"}
+{"fn":"matchBanned","args":["Mèo - YouTube — Mozilla Firefox Private Browsing",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"YouTube"}
+{"fn":"pageTitle","args":["Mèo - YouTube — Mozilla Firefox Private Browsing"],"ok":"Mèo - YouTube"}
+{"fn":"matchBanned","args":["Mèo - YouTube — Mozilla Firefox (Duyệt web riêng tư)",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"YouTube"}
+{"fn":"pageTitle","args":["Mèo - YouTube — Mozilla Firefox (Duyệt web riêng tư)"],"ok":"Mèo - YouTube"}
+{"fn":"matchBanned","args":["Mèo - YouTube — Mozilla Firefoxes",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"YouTube"}
+{"fn":"pageTitle","args":["Mèo - YouTube — Mozilla Firefoxes"],"ok":"Mèo - YouTube"}
+{"fn":"matchBanned","args":["Mèo - YouTube — Mozilla Firefox - x",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["Mèo - YouTube — Mozilla Firefox - x"],"ok":"Mèo - YouTube — Mozilla Firefox - x"}
+{"fn":"matchBanned","args":["YouTube - Mozilla Firefox",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"YouTube"}
+{"fn":"pageTitle","args":["YouTube - Mozilla Firefox"],"ok":"YouTube"}
+{"fn":"matchBanned","args":["Mèo - YouTube - Lan - Cốc Cốc",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"YouTube"}
+{"fn":"pageTitle","args":["Mèo - YouTube - Lan - Cốc Cốc"],"ok":"Mèo - YouTube - Lan"}
+{"fn":"matchBanned","args":["Mèo - YouTube - CỐC CỐC",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"YouTube"}
+{"fn":"pageTitle","args":["Mèo - YouTube - CỐC CỐC"],"ok":"Mèo - YouTube"}
+{"fn":"matchBanned","args":["Mèo - YouTube - Cốc Cốc 2",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"YouTube"}
+{"fn":"pageTitle","args":["Mèo - YouTube - Cốc Cốc 2"],"ok":"Mèo - YouTube - Cốc Cốc 2"}
+{"fn":"matchBanned","args":["(20+) Facebook - Google Chrome",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"Facebook"}
+{"fn":"pageTitle","args":["(20+) Facebook - Google Chrome"],"ok":"(20+) Facebook"}
+{"fn":"matchBanned","args":["(+) Facebook",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["(+) Facebook"],"ok":"(+) Facebook"}
+{"fn":"matchBanned","args":["(20++) Facebook",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["(20++) Facebook"],"ok":"(20++) Facebook"}
+{"fn":"matchBanned","args":["(20+)Facebook",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"Facebook"}
+{"fn":"pageTitle","args":["(20+)Facebook"],"ok":"(20+)Facebook"}
+{"fn":"matchBanned","args":["(20 +) Facebook",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["(20 +) Facebook"],"ok":"(20 +) Facebook"}
+{"fn":"matchBanned","args":["(20+) Lan | Facebook",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":"Facebook"}
+{"fn":"pageTitle","args":["(20+) Lan | Facebook"],"ok":"(20+) Lan | Facebook"}
+{"fn":"matchBanned","args":["Cho đường thẳng d: x - 2y + 1 = 0",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["Cho đường thẳng d: x - 2y + 1 = 0"],"ok":"Cho đường thẳng d: x - 2y + 1 = 0"}
+{"fn":"matchBanned","args":["Giải phương trình 1 / x - 2 = 0",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["Giải phương trình 1 / x - 2 = 0"],"ok":"Giải phương trình 1 / x - 2 = 0"}
+{"fn":"matchBanned","args":["Từ vựng • Bài 5",["Twitter","Instagram","Threads","Steam","Discord","YouTube","Facebook"],[]],"ok":null}
+{"fn":"pageTitle","args":["Từ vựng • Bài 5"],"ok":"Từ vựng • Bài 5"}
+{"fn":"matchBanned","args":["A • Instagram / X on Steam",["twitter"],[]],"ok":null}
+{"fn":"matchBanned","args":["A • Instagram / X on Steam",["TWITTER"],[]],"ok":null}
+{"fn":"matchBanned","args":["A • Instagram / X on Steam",["steam"],[]],"ok":"steam"}
+{"fn":"matchBanned","args":["A • Instagram / X on Steam",["constructor"],[]],"ok":null}
+{"fn":"matchBanned","args":["A • Instagram / X on Steam",["İnstagram"],[]],"ok":null}
+{"fn":"matchBanned","args":["A • Instagram / X on Steam",["__proto__"],[]],"ok":null}
