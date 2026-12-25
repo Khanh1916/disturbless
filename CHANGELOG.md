@@ -15,6 +15,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A block left over from an earlier session is replaced by the websites you picked, instead of being taken for them.
 - Tabs whose title keeps changing, such as a chat with new messages or a video list that plays on, are now closed too. They used to start a new warning every time.
 - Websites whose address ends in two parts, such as 24h.com.vn or bbc.co.uk, are now blocked with their www. and m. addresses, and their tabs are recognised.
+- The ready-made lists now have the names games and apps really run under: League of Legends, Valorant, the Steam window, the Riot Client, Minecraft and the new WhatsApp. Threads is also blocked at its new address, threads.com.
 
 ### Security
 

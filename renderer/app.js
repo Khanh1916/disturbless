@@ -15,15 +15,16 @@
   const GROUPS = [
     { id: 'social', ic: 'smartphone', apps: [],
       titles: ['Facebook', 'Instagram', 'TikTok', 'Twitter', 'Threads', 'Reddit', 'Pinterest'],
-      sites: ['facebook.com', 'instagram.com', 'tiktok.com', 'twitter.com', 'x.com', 'threads.net', 'reddit.com', 'pinterest.com'] },
+      sites: ['facebook.com', 'instagram.com', 'tiktok.com', 'twitter.com', 'x.com', 'threads.com', 'threads.net', 'reddit.com', 'pinterest.com'] },
     { id: 'video', ic: 'play-circle', apps: ['vlc', 'spotify'],
       titles: ['YouTube', 'Netflix', 'Twitch', 'Disney+', 'Vimeo', 'FPT Play'],
       sites: ['youtube.com', 'netflix.com', 'twitch.tv', 'disneyplus.com', 'vimeo.com', 'fptplay.vn'] },
     { id: 'game', ic: 'gamepad',
       titles: ['Steam', 'Roblox', 'Epic Games', 'Garena', 'Poki'],
-      apps: ['steam', 'epicgameslauncher', 'leagueclient', 'riotclientservices', 'valorant', 'robloxplayerbeta', 'minecraft'],
+      apps: ['steam', 'steamwebhelper', 'epicgameslauncher', 'riot client', 'riotclientservices', 'leagueclient', 'leagueclientux', 'league of legends',
+        'valorant', 'valorant-win64-shipping', 'robloxplayerbeta', 'minecraft', 'minecraft.windows', 'minecraftlauncher'],
       sites: ['store.steampowered.com', 'steamcommunity.com', 'epicgames.com', 'roblox.com', 'garena.vn', 'poki.com'] },
-    { id: 'chat', ic: 'chat', apps: ['discord', 'telegram', 'zalo', 'whatsapp', 'messenger', 'skype'],
+    { id: 'chat', ic: 'chat', apps: ['discord', 'telegram', 'zalo', 'whatsapp', 'whatsapp.root', 'messenger', 'skype'],
       titles: ['Discord', 'Messenger', 'WhatsApp', 'Telegram', 'Zalo'],
       sites: ['discord.com', 'messenger.com', 'web.whatsapp.com', 'web.telegram.org', 'chat.zalo.me'] },
     { id: 'shop', ic: 'bag', apps: [],
@@ -122,7 +123,8 @@
   const planBrief = (p) => `${GOALS[p.goal] ? goalName(p.goal) : p.name} · ${fmtMin(studyMinutes(p))}`;
 
   function wizardFromPlan(p) {
-    const gs = GROUPS.filter((g) => g.sites.every((s) => p.blockedSites.includes(s)));
+    // gần đủ là được: kế hoạch lưu từ bản cũ thiếu những trang mới thêm vào nhóm sau này
+    const gs = GROUPS.filter((g) => g.sites.filter((s) => p.blockedSites.includes(s)).length > g.sites.length * 0.75);
     const inGroups = (list, key) => gs.some((g) => g[key].includes(list));
     return newWizard({
       step: 0, goal: p.goal || 'study', minutes: studyMinutes(p),
