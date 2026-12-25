@@ -300,6 +300,7 @@ fn show_overlay(app: &AppHandle) {
             let built =
                 WebviewWindowBuilder::new(app, &label, WebviewUrl::App("overlay.html".into()))
                     .decorations(false)
+                    .shadow(false) // a shadow leaves a gap along the edge of the screen
                     .resizable(false)
                     .maximizable(false)
                     .minimizable(false)
