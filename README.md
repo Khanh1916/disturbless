@@ -78,7 +78,7 @@ Environment variables for testing only: `DL_DATA` (data folder), `DL_NOHOSTS=1` 
 | `docs/` | Architecture notes and the manual test recipes. |
 | `scripts/dev/` | Developer helper scripts. |
 
-The project began as an Electron app. I moved it to Rust with [rust-anything](https://github.com/erkamyaman/rust-anything): the tool recorded what the JavaScript returned on generated and hand-written inputs, and the Rust port had to match. The tab matcher agrees on 1426 of 1426 recorded cases, the hosts text on 249 of 249 and the blocking rules on 349 of 349. The stats module matches 128 of 160, and the other 32 are nonsensical inputs such as timestamps passed as strings. `docs/ARCHITECTURE.md` explains how to re-run the comparison.
+The project began as an Electron app. I moved it to Rust with [rust-anything](https://github.com/erkamyaman/rust-anything): the tool recorded what the JavaScript returned on generated and hand-written inputs, and the Rust port had to match. The tab matcher agrees on 1436 of 1436 recorded cases, the hosts text on 253 of 253 and the blocking rules on 349 of 349. The stats module matches 128 of 160, and the other 32 are nonsensical inputs such as timestamps passed as strings. `docs/ARCHITECTURE.md` explains how to re-run the comparison.
 
 ## Documentation
 

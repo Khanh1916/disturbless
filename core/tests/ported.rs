@@ -320,6 +320,10 @@ fn tabs_brand_of_takes_the_label_before_the_tld() {
     let b = |d: &str| tabs::brand_of(json!(d)).unwrap();
     assert_eq!(b("tinhte.vn"), json!("tinhte"));
     assert_eq!(b("store.steampowered.com"), json!("steampowered"));
+    assert_eq!(b("24h.com.vn"), json!("24h"));
+    assert_eq!(b("cdn.24h.com.vn"), json!("24h"));
+    assert_eq!(b("bbc.co.uk"), json!("bbc"));
+    assert_eq!(b("t.co"), Value::Null);
     assert_eq!(b("x.com"), Value::Null);
     assert!(tabs::is_browser("msedge"));
 }
@@ -361,6 +365,21 @@ fn hosts_clean_and_expand_domains() {
             "youtube.com"
         ]
     );
+}
+
+#[test]
+fn hosts_endings_of_two_parts_count_as_one() {
+    let e = |d: &str| hosts::expand_domains(json!([d])).unwrap();
+    assert_eq!(
+        e("24h.com.vn"),
+        json!(["24h.com.vn", "www.24h.com.vn", "m.24h.com.vn"])
+    );
+    assert_eq!(
+        e("bbc.co.uk"),
+        json!(["bbc.co.uk", "www.bbc.co.uk", "m.bbc.co.uk"])
+    );
+    assert_eq!(e("cdn.24h.com.vn"), json!(["cdn.24h.com.vn"]));
+    assert_eq!(e("drive.google.com"), json!(["drive.google.com"]));
 }
 
 #[test]

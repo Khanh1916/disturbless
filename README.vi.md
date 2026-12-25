@@ -82,7 +82,7 @@ Một số biến môi trường phục vụ quá trình test: `DL_DATA` (chỉ 
 | `docs/` | Ghi chú architecture và các kịch bản test tay. |
 | `scripts/dev/` | Script hỗ trợ dev. |
 
-Dự án ban đầu viết bằng Electron, sau đó tôi port sang Rust bằng [rust-anything](https://github.com/erkamyaman/rust-anything). Công cụ này ghi lại output của bản JavaScript trên các bộ test case mẫu (cả tự sinh lẫn viết tay), rồi kiểm tra xem bản Rust port sang có cho ra kết quả khớp hoàn toàn hay không. Kết quả đối chiếu: bộ match tab khớp 1426/1426 test case, phần sinh hosts khớp 249/249, luật chặn khớp 349/349. Module stats khớp 128/160 case, 32 case lệch còn lại là do input vô lý như truyền timestamp bằng chuỗi chữ. Đọc `docs/ARCHITECTURE.md` nếu bạn muốn chạy lại bài test này.
+Dự án ban đầu viết bằng Electron, sau đó tôi port sang Rust bằng [rust-anything](https://github.com/erkamyaman/rust-anything). Công cụ này ghi lại output của bản JavaScript trên các bộ test case mẫu (cả tự sinh lẫn viết tay), rồi kiểm tra xem bản Rust port sang có cho ra kết quả khớp hoàn toàn hay không. Kết quả đối chiếu: bộ match tab khớp 1436/1436 test case, phần sinh hosts khớp 253/253, luật chặn khớp 349/349. Module stats khớp 128/160 case, 32 case lệch còn lại là do input vô lý như truyền timestamp bằng chuỗi chữ. Đọc `docs/ARCHITECTURE.md` nếu bạn muốn chạy lại bài test này.
 
 ## Tài liệu
 

@@ -9,7 +9,7 @@
     {
       "name": "cleanDomain",
       "file": "core-esm/hosts_pure.js",
-      "line": 8,
+      "line": 10,
       "params": [
         {
           "name": "raw",
@@ -27,7 +27,7 @@
     {
       "name": "expandDomains",
       "file": "core-esm/hosts_pure.js",
-      "line": 15,
+      "line": 17,
       "params": [
         {
           "name": "list",
@@ -45,7 +45,7 @@
     {
       "name": "stripBlock",
       "file": "core-esm/hosts_pure.js",
-      "line": 26,
+      "line": 28,
       "params": [
         {
           "name": "text",
@@ -63,7 +63,7 @@
     {
       "name": "withBlock",
       "file": "core-esm/hosts_pure.js",
-      "line": 32,
+      "line": 34,
       "params": [
         {
           "name": "text",
@@ -87,7 +87,7 @@
     {
       "name": "hasBlock",
       "file": "core-esm/hosts_pure.js",
-      "line": 41,
+      "line": 43,
       "params": [
         {
           "name": "text",

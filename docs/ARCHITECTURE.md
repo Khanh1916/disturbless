@@ -37,14 +37,15 @@ The project was converted from Electron/JS with rust-anything. Four modules are 
 
 | core module | JS original (`core-esm/`) | harness crate | recorded cases |
 |---|---|---|---|
-| `tabs.rs` | `tabs.js` | `rust/tabs-rs` | 1426/1426 match |
-| `hosts_text.rs` | `hosts_pure.js` | `rust/hosts-pure-rs` | 249/249 |
+| `tabs.rs` | `tabs.js` | `rust/tabs-rs` | 1436/1436 match |
+| `hosts_text.rs` | `hosts_pure.js` | `rust/hosts-pure-rs` | 253/253 |
 | `rules.rs` | `blocker_pure.js` | `rust/blocker-pure-rs` | 349/349 |
 | `stats.rs` | `stats.js` | `rust/stats-rs` | 128/160 (the rest are nonsensical inputs: timestamps given as strings/arrays) |
 
-`rust/*/src/port.rs` is the same code as `core/src/<module>.rs` (they share `rust/shared/jsstr.rs` and `tz.rs` with `core/src/jsstr.rs`, `tz.rs`). To re-verify after a change: copy the edited code into the matching `port.rs`, then from the repo root
+`rust/*/src/port.rs` is the same code as `core/src/<module>.rs` (they share `rust/shared/jsstr.rs`, `tz.rs` and `endings.rs` with the files of the same name in `core/src`). To re-verify after a change: make the same change in the JS original and in the matching `port.rs`, then from the repo root
 
 ```powershell
+rust-anything record rust\tabs-rs --count 0 --inputs <cases>.jsonl   # only when the JS changed: the old cases without their results, plus new ones
 rust-anything build rust\tabs-rs; rust-anything diff rust\tabs-rs     # repeat per crate
 ```
 

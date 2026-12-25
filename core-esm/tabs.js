@@ -6,6 +6,8 @@
 // Chỉ khớp khi tên trang web đứng CUỐI tiêu đề (hoặc tiêu đề chính là tên miền), nhờ vậy
 // bài viết "Steam engine - Wikipedia" không bị nhầm với Steam.
 
+import { domainParts } from './endings.js';
+
 export const BROWSERS = new Set(['chrome', 'msedge', 'firefox', 'brave', 'opera', 'vivaldi', 'iexplore', 'chromium']);
 const BROWSER_TAIL = /\s[-–—]\s(Google Chrome|Microsoft.{0,2}Edge|Mozilla Firefox|Brave|Opera|Vivaldi|Chromium)\s*$/i;
 
@@ -16,9 +18,9 @@ export function pageTitle(title) {
   return String(title || '').replace(/\s+and\s+\d+\s+more\s+pages?/i, '').replace(BROWSER_TAIL, '').trim();
 }
 
-/** Tên thương hiệu suy ra từ tên miền: "tinhte.vn" → "tinhte". Quá ngắn (vd "x") thì bỏ. */
+/** Tên thương hiệu suy ra từ tên miền: "tinhte.vn" → "tinhte", "24h.com.vn" → "24h". Quá ngắn (vd "x") thì bỏ. */
 export function brandOf(domain) {
-  const parts = String(domain || '').toLowerCase().split('.').filter(Boolean);
+  const parts = domainParts(String(domain || '').toLowerCase());
   if (parts.length < 2) return null;
   const label = parts[parts.length - 2];
   return label.length >= 3 ? label : null;

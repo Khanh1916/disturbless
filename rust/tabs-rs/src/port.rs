@@ -11,6 +11,9 @@ use serde_json::Value;
 
 use crate::js;
 
+#[path = "../../shared/endings.rs"]
+mod endings;
+
 // ---- JS string primitives (UTF-16 code units) -------------------------------------------------
 
 type U = u16;
@@ -245,22 +248,21 @@ fn page_title_units(raw: &Value) -> Vec<U> {
     trim(&s).to_vec()
 }
 
-/// Port of `pageTitle` (`core-esm/tabs.js:15`).
+/// Port of `pageTitle` (`core-esm/tabs.js:17`).
 pub fn page_title(title: serde_json::Value) -> Result<serde_json::Value, String> {
     Ok(js::utf16_string(&page_title_units(&title)))
 }
 
 // ---- brandOf -----------------------------------------------------------------------------------
 
-/// Port of `brandOf` (`core-esm/tabs.js:20`).
+/// Port of `brandOf` (`core-esm/tabs.js:22`).
 pub fn brand_of(domain: serde_json::Value) -> Result<serde_json::Value, String> {
     let s = String::from_utf16_lossy(&string_or_empty(&domain));
-    let lower = s.to_lowercase();
-    let parts: Vec<&str> = lower.split('.').filter(|p| !p.is_empty()).collect();
+    let parts = endings::domain_parts(&s.to_lowercase());
     if parts.len() < 2 {
         return Ok(Value::Null);
     }
-    let label = parts[parts.len() - 2];
+    let label = &parts[parts.len() - 2];
     Ok(if label.encode_utf16().count() >= 3 {
         Value::String(label.to_string())
     } else {
@@ -373,7 +375,7 @@ fn brand_matches(t: &[U], b: &[U]) -> bool {
     })
 }
 
-/// Port of `matchBanned` (`core-esm/tabs.js:33`).
+/// Port of `matchBanned` (`core-esm/tabs.js:35`).
 pub fn match_banned(
     title: String,
     brands: Vec<String>,

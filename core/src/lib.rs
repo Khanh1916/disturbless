@@ -5,6 +5,7 @@
 //! `profile` and `store` are written natively and covered by the tests ported from
 //! `test/core.test.js`.
 
+pub mod endings;
 pub mod engine;
 pub mod hosts;
 pub mod hosts_text;

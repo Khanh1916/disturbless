@@ -1,5 +1,7 @@
 // Phần thuần của hosts.js: xử lý văn bản file hosts, không đọc/ghi file, không xin quyền.
 
+import { domainParts } from './endings.js';
+
 export const BEGIN = '# >>> DISTURBLESS BEGIN (không sửa đoạn này, tự gỡ khi phiên kết thúc)';
 export const END = '# <<< DISTURBLESS END';
 
@@ -18,7 +20,7 @@ export function expandDomains(list) {
     const d = cleanDomain(raw);
     if (!d) continue;
     out.add(d);
-    if (d.split('.').length <= 2) { out.add('www.' + d); out.add('m.' + d); }
+    if (domainParts(d).length <= 2) { out.add('www.' + d); out.add('m.' + d); }
   }
   return [...out];
 }
