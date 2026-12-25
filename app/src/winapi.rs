@@ -10,6 +10,7 @@ use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
 
 use base64::Engine as _;
+use disturbless_core::procs::{self, Proc};
 use windows::Win32::Foundation::{CloseHandle, FALSE, HWND, LPARAM, TRUE, WAIT_OBJECT_0};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{
@@ -60,12 +61,12 @@ fn from_wide(buf: &[u16]) -> String {
         .into_owned()
 }
 
-/// pid → process name without ".exe" (what PowerShell calls `ProcessName`), plus parent pids.
-fn process_table() -> (HashMap<u32, String>, HashMap<u32, u32>) {
-    let (mut names, mut parents) = (HashMap::new(), HashMap::new());
+/// Every running process, named without ".exe" (what PowerShell calls `ProcessName`).
+fn processes() -> Vec<Proc> {
+    let mut out = Vec::new();
     unsafe {
         let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
-            return (names, parents);
+            return out;
         };
         let mut e = PROCESSENTRY32W {
             dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
@@ -79,8 +80,11 @@ fn process_table() -> (HashMap<u32, String>, HashMap<u32, u32>) {
                     .or_else(|| full.strip_suffix(".EXE"))
                     .unwrap_or(&full)
                     .to_string();
-                names.insert(e.th32ProcessID, name);
-                parents.insert(e.th32ProcessID, e.th32ParentProcessID);
+                out.push(Proc {
+                    pid: e.th32ProcessID,
+                    parent: e.th32ParentProcessID,
+                    name,
+                });
                 if Process32NextW(snap, &mut e).is_err() {
                     break;
                 }
@@ -88,7 +92,12 @@ fn process_table() -> (HashMap<u32, String>, HashMap<u32, u32>) {
         }
         let _ = CloseHandle(snap);
     }
-    (names, parents)
+    out
+}
+
+/// pid → process name.
+fn process_names() -> HashMap<u32, String> {
+    processes().into_iter().map(|p| (p.pid, p.name)).collect()
 }
 
 fn process_path(pid: u32) -> String {
@@ -160,7 +169,7 @@ pub fn list_windows() -> Vec<WinInfo> {
             LPARAM((&mut found as *mut Vec<(u32, String)>) as isize),
         );
     }
-    let (names, _) = process_table();
+    let names = process_names();
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
     for (pid, title) in found {
@@ -191,9 +200,8 @@ pub fn foreground() -> Option<WinInfo> {
         return None;
     }
     let pid = pid_of(hwnd);
-    let (names, _) = process_table();
     let path = process_path(pid);
-    let name = names.get(&pid).cloned().unwrap_or_default();
+    let name = process_names().remove(&pid).unwrap_or_default();
     Some(WinInfo {
         pid,
         name,
@@ -211,43 +219,26 @@ unsafe extern "system" fn post_close(hwnd: HWND, lparam: LPARAM) -> BOOL {
     }
 }
 
-/// Ask the program to close (WM_CLOSE to its windows), or end it and its children right away.
-pub fn close_process(pid: u32, force: bool) -> bool {
+/// Ask the program to close: WM_CLOSE to its windows, so it can still offer to save.
+pub fn close_process(pid: u32) {
     if pid == 0 || pid == std::process::id() {
-        return false;
+        return;
     }
-    if !force {
-        unsafe {
-            let _ = EnumWindows(Some(post_close), LPARAM(pid as isize));
-        }
-        return true;
+    unsafe {
+        let _ = EnumWindows(Some(post_close), LPARAM(pid as isize));
     }
-    let (_, parents) = process_table();
-    let mut order = vec![pid];
-    let mut i = 0;
-    while i < order.len() {
-        let cur = order[i];
-        let kids: Vec<u32> = parents
-            .iter()
-            .filter(|(c, p)| **p == cur && !order.contains(c))
-            .map(|(c, _)| *c)
-            .collect();
-        order.extend(kids);
-        i += 1;
-    }
-    let mut ok = false;
-    for p in order.into_iter().rev() {
-        if p == std::process::id() {
-            continue;
-        }
+}
+
+/// End a program that did not close, with its helpers but not the other programs it started (`procs::to_end`).
+pub fn end_process(pid: u32, blocked: &[String]) {
+    for p in procs::to_end(pid, &processes(), std::process::id(), blocked) {
         unsafe {
             if let Ok(h) = OpenProcess(PROCESS_TERMINATE, false, p) {
-                ok |= TerminateProcess(h, 1).is_ok();
+                let _ = TerminateProcess(h, 1);
                 let _ = CloseHandle(h);
             }
         }
     }
-    ok
 }
 
 /// Close the tab being viewed with Ctrl+W, but only if the active window is still that browser with the

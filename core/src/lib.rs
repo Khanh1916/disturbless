@@ -11,6 +11,7 @@ pub mod js;
 pub mod jsstr;
 pub mod persona;
 pub mod phrases;
+pub mod procs;
 pub mod profile;
 pub mod rules;
 pub mod stats;

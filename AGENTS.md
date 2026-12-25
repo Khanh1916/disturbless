@@ -20,7 +20,7 @@ The UI is embedded into the exe at build time: after editing anything in `render
 
 ## Layout
 
-- `core/`, pure logic, no UI, no Win32. `engine` (session state machine, monotonic clock), `stats`, `rules` (which windows violate; system processes are never closed), `tabs` (browser-tab title matching), `hosts_text`, `profile` (sanitising), `store` (atomic JSON), `persona`/`phrases` (cat lines and retype sentences, vi + en), `jsstr`/`tz` (JS-compatible string and calendar helpers).
+- `core/`, pure logic, no UI, no Win32. `engine` (session state machine, monotonic clock), `stats`, `rules` (which windows violate; system processes are never closed), `procs` (which processes end with a program that refuses to close), `tabs` (browser-tab title matching), `hosts_text`, `profile` (sanitising), `store` (atomic JSON), `persona`/`phrases` (cat lines and retype sentences, vi + en), `jsstr`/`tz` (JS-compatible string and calendar helpers).
 - `app/`, Tauri shell. `main.rs` (windows, tray, session controller, IPC), `winapi.rs` (all Win32: enumerate/close windows, Ctrl+W, icons, hosts write via UAC, autostart), `i18n.rs` (Rust-side messages), `shim.js` (provides `window.api` to the UI).
 - `renderer/`, HTML/CSS/JS UI. Text lives in `i18n.js`; icons in `icons.js`; pages: `index.html` (main), `overlay.html` (lock screen + mini clock), `scold.html` (cat scene), `gate.html` (pause gate).
 - `core-esm/`, `rust/`, verification harness: original JS of four core modules and rust-anything crates holding the recorded JS behaviour. See `docs/ARCHITECTURE.md`.

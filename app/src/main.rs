@@ -85,6 +85,17 @@ fn arr_len(v: &Value, k: &str) -> usize {
     v.get(k).and_then(Value::as_array).map_or(0, Vec::len)
 }
 
+fn strings_of(v: &Value, k: &str) -> Vec<String> {
+    v.get(k)
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 fn dev_number(name: &str) -> f64 {
     std::env::var(name)
         .ok()
@@ -740,19 +751,16 @@ fn resume_session(app: &AppHandle, ctl: &mut Ctl, auto: bool) -> bool {
 
 enum Act {
     Soft(u32),
-    Force(u32),
+    /// The program to end, and the names on the block list (its helpers on that list go with it).
+    Force(u32, Vec<String>),
     CloseTab(u32, String),
 }
 
 fn run_actions(app: &AppHandle, actions: Vec<Act>) {
     for a in actions {
         match a {
-            Act::Soft(pid) => {
-                winapi::close_process(pid, false);
-            }
-            Act::Force(pid) => {
-                winapi::close_process(pid, true);
-            }
+            Act::Soft(pid) => winapi::close_process(pid),
+            Act::Force(pid, blocked) => winapi::end_process(pid, &blocked),
             Act::CloseTab(pid, title) => {
                 let _ = app;
                 std::thread::spawn(move || {
@@ -797,6 +805,11 @@ fn on_windows(app: &AppHandle, ctl: &mut Ctl, list: &[winapi::WinInfo]) -> Vec<A
         .and_then(|v| v.as_array().cloned())
         .unwrap_or_default();
     let force_kill = s.settings.force_kill;
+    let blocked = if s_of(&s.profile, "appMode") == "block" {
+        strings_of(&s.profile, "blockedApps")
+    } else {
+        Vec::new()
+    };
     let seen: Vec<u32> = viol
         .iter()
         .filter_map(|v| v["pid"].as_u64())
@@ -832,7 +845,7 @@ fn on_windows(app: &AppHandle, ctl: &mut Ctl, list: &[winapi::WinInfo]) -> Vec<A
             && now.duration_since(e.closed_at) >= Duration::from_millis(FORCE_MS)
         {
             e.forced = true;
-            actions.push(Act::Force(pid));
+            actions.push(Act::Force(pid, blocked.clone()));
         }
     }
     for (pid, name, path) in new_offences {
@@ -879,20 +892,10 @@ fn on_foreground(app: &AppHandle, ctl: &mut Ctl, fg: Option<winapi::WinInfo>) ->
         // browsers briefly show an untitled window (e.g. while another window opens): not a verdict either way
         return Vec::new();
     }
-    let strings = |k: &str| -> Vec<String> {
-        p.get(k)
-            .and_then(Value::as_array)
-            .map(|a| {
-                a.iter()
-                    .filter_map(|v| v.as_str().map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
     let hit = tabs::match_banned(
         fg.title.clone(),
-        strings("blockedTitles"),
-        strings("blockedSites"),
+        strings_of(p, "blockedTitles"),
+        strings_of(p, "blockedSites"),
     )
     .ok()
     .and_then(|v| v.as_str().map(str::to_string));
