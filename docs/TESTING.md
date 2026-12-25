@@ -28,6 +28,8 @@ Then `Start-Process charmap.exe`: expect the cat scold, the pause gate (`http://
 
 Other recipes:
 - **Tab blocking:** plan with `appMode:'off', blockedTitles:['YouTube'], closeTabs:true`; open Edge with a *private profile* and a single tab titled "... - YouTube" (`msedge.exe --user-data-dir=<tmp> --no-first-run --new-window "data:text/html;charset=utf-8,%3Ctitle%3EX%20-%20YouTube%3C/title%3E"`, no raw spaces in the URL). Expect one gate, then the window closes within ~6 s. Kill only that Edge (filter by its `--user-data-dir` command line).
+- **Store app:** plan with `blockedApps:['calculatorapp']`, then `Start-Process calc.exe`. Expect the same as with Character Map, also when it is minimised first. `ApplicationFrameHost`, which owns the window, must stay running.
+- **Allow-list:** never start one on a computer in use, it closes every other app. `window.api.previewStart({ plan })` returns what would be closed (`toClose`) and closes nothing.
 - **Lock screen:** a `mode:'fullscreen'` plan covers every monitor, end it within seconds; `window.api.emergencyStop` works from the main page (`http://tauri.localhost/`).
 - **Hosts file:** needs a human to click the UAC prompt. Back up `%SystemRoot%\System32\drivers\etc\hosts` first, use a fake domain, and compare file hashes afterwards. Start the app *without* `DL_NOHOSTS`.
 - **Both languages:** `window.api.saveSettings({lang:'en'})` then reload the page (`location.reload()`); check text, the cat bubble (comes from Rust), and the retype phrase.

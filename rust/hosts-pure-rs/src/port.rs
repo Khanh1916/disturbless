@@ -10,6 +10,8 @@ use serde_json::Value;
 
 use crate::js;
 
+#[path = "../../shared/endings.rs"]
+mod endings;
 #[path = "../../shared/jsstr.rs"]
 mod jsstr;
 use jsstr::{U, find, string_or_empty, string_value, to_lower, trim, trim_end, units};
@@ -70,12 +72,12 @@ fn clean_domain_units(raw: &Value) -> Option<Vec<U>> {
     is_domain(d).then(|| d.to_vec())
 }
 
-/// Port of `cleanDomain` (`core-esm/hosts_pure.js:8`).
+/// Port of `cleanDomain` (`core-esm/hosts_pure.js:10`).
 pub fn clean_domain(raw: serde_json::Value) -> Result<serde_json::Value, String> {
     Ok(clean_domain_units(&raw).map_or(Value::Null, |d| string_value(&d)))
 }
 
-/// Port of `expandDomains` (`core-esm/hosts_pure.js:15`).
+/// Port of `expandDomains` (`core-esm/hosts_pure.js:17`).
 pub fn expand_domains(list: serde_json::Value) -> Result<serde_json::Value, String> {
     let items: Vec<Value> = if !jsstr::truthy(&list) {
         Vec::new()
@@ -100,9 +102,9 @@ pub fn expand_domains(list: serde_json::Value) -> Result<serde_json::Value, Stri
         let Some(d) = clean_domain_units(raw) else {
             continue;
         };
-        let labels = d.iter().filter(|c| **c == u16::from(b'.')).count() + 1;
+        let parts = endings::domain_parts(&String::from_utf16_lossy(&d));
         add(d.clone());
-        if labels <= 2 {
+        if parts.len() <= 2 {
             add([units("www."), d.clone()].concat());
             add([units("m."), d].concat());
         }
@@ -190,13 +192,13 @@ fn strip_units(t: &[U]) -> Vec<U> {
     out
 }
 
-/// Port of `stripBlock` (`core-esm/hosts_pure.js:26`).
+/// Port of `stripBlock` (`core-esm/hosts_pure.js:28`).
 pub fn strip_block(text: serde_json::Value) -> Result<serde_json::Value, String> {
     let t = text_units(&text, "replace")?;
     Ok(string_value(&strip_units(&t)))
 }
 
-/// Port of `withBlock` (`core-esm/hosts_pure.js:32`).
+/// Port of `withBlock` (`core-esm/hosts_pure.js:34`).
 pub fn with_block(
     text: serde_json::Value,
     domains: serde_json::Value,
@@ -234,7 +236,7 @@ pub fn with_block(
     Ok(string_value(&out))
 }
 
-/// Port of `hasBlock` (`core-esm/hosts_pure.js:41`).
+/// Port of `hasBlock` (`core-esm/hosts_pure.js:43`).
 pub fn has_block(text: serde_json::Value) -> Result<serde_json::Value, String> {
     let begin = units(BEGIN);
     if let Value::Array(a) = &text {

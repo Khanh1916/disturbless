@@ -7,10 +7,12 @@
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::os::windows::ffi::OsStringExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use base64::Engine as _;
-use windows::Win32::Foundation::{CloseHandle, FALSE, HWND, LPARAM, TRUE, WAIT_OBJECT_0};
+use disturbless_core::hosts;
+use disturbless_core::procs::{self, Proc};
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, TRUE, WAIT_OBJECT_0};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteObject, GetDC, GetDIBits,
@@ -22,6 +24,7 @@ use windows::Win32::Storage::FileSystem::{
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
+use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::Win32::System::Threading::{
     GetExitCodeProcess, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
@@ -35,18 +38,23 @@ use windows::Win32::UI::Shell::{
     SHGetFileInfoW, ShellExecuteExW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyIcon, EnumWindows, GW_OWNER, GetForegroundWindow, GetIconInfo, GetWindow,
-    GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, ICONINFO, IsWindowVisible,
-    PostMessageW, SW_HIDE, SetForegroundWindow, WM_CLOSE,
+    DestroyIcon, EnumWindows, FindWindowExW, GW_OWNER, GWL_EXSTYLE, GetClassNameW,
+    GetForegroundWindow, GetIconInfo, GetWindow, GetWindowLongW, GetWindowTextLengthW,
+    GetWindowTextW, GetWindowThreadProcessId, ICONINFO, IsWindowVisible, PostMessageW, SW_HIDE,
+    SetForegroundWindow, WM_CLOSE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 use windows::core::{BOOL, PCWSTR, PWSTR, w};
 
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct WinInfo {
+    /// The window handle.
+    pub window: isize,
     pub pid: u32,
     pub name: String,
     pub title: String,
     pub path: String,
+    /// The program shows nothing but an overlay.
+    pub overlay: bool,
 }
 
 fn wide(s: &str) -> Vec<u16> {
@@ -60,12 +68,12 @@ fn from_wide(buf: &[u16]) -> String {
         .into_owned()
 }
 
-/// pid → process name without ".exe" (what PowerShell calls `ProcessName`), plus parent pids.
-fn process_table() -> (HashMap<u32, String>, HashMap<u32, u32>) {
-    let (mut names, mut parents) = (HashMap::new(), HashMap::new());
+/// Every running process, named without ".exe" (what PowerShell calls `ProcessName`).
+fn processes() -> Vec<Proc> {
+    let mut out = Vec::new();
     unsafe {
         let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
-            return (names, parents);
+            return out;
         };
         let mut e = PROCESSENTRY32W {
             dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
@@ -79,8 +87,11 @@ fn process_table() -> (HashMap<u32, String>, HashMap<u32, u32>) {
                     .or_else(|| full.strip_suffix(".EXE"))
                     .unwrap_or(&full)
                     .to_string();
-                names.insert(e.th32ProcessID, name);
-                parents.insert(e.th32ProcessID, e.th32ParentProcessID);
+                out.push(Proc {
+                    pid: e.th32ProcessID,
+                    parent: e.th32ParentProcessID,
+                    name,
+                });
                 if Process32NextW(snap, &mut e).is_err() {
                     break;
                 }
@@ -88,7 +99,12 @@ fn process_table() -> (HashMap<u32, String>, HashMap<u32, u32>) {
         }
         let _ = CloseHandle(snap);
     }
-    (names, parents)
+    out
+}
+
+/// pid → process name.
+fn process_names() -> HashMap<u32, String> {
+    processes().into_iter().map(|p| (p.pid, p.name)).collect()
 }
 
 fn process_path(pid: u32) -> String {
@@ -128,9 +144,44 @@ fn pid_of(hwnd: HWND) -> u32 {
     pid
 }
 
+const STORE_FRAME: &str = "ApplicationFrameWindow";
+const STORE_CONTENT: &str = "Windows.UI.Core.CoreWindow";
+
+fn class_of(hwnd: HWND) -> String {
+    let mut buf = [0u16; 64];
+    let n = unsafe { GetClassNameW(hwnd, &mut buf) };
+    String::from_utf16_lossy(&buf[..n.max(0) as usize])
+}
+
+/// The program a window belongs to. Store apps show themselves inside a window of ApplicationFrameHost, so ask the
+/// content window for its owner. While the app is minimised, that one waits outside the frame, under the same title.
+fn owner_of(hwnd: HWND) -> u32 {
+    if class_of(hwnd) != STORE_FRAME {
+        return pid_of(hwnd);
+    }
+    let (class, title) = (wide(STORE_CONTENT), title_of(hwnd));
+    let class = PCWSTR(class.as_ptr());
+    let content = unsafe {
+        FindWindowExW(Some(hwnd), None, class, PCWSTR::null()).or_else(|none| {
+            if title.is_empty() {
+                return Err(none);
+            }
+            let title = wide(&title);
+            FindWindowExW(None, None, class, PCWSTR(title.as_ptr()))
+        })
+    };
+    pid_of(content.unwrap_or(hwnd))
+}
+
+/// Overlays and the like, often invisible: Windows keeps them off the taskbar.
+fn is_overlay(hwnd: HWND) -> bool {
+    let style = unsafe { GetWindowLongW(hwnd, GWL_EXSTYLE) } as u32;
+    style & (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0) != 0 && style & WS_EX_APPWINDOW.0 == 0
+}
+
 unsafe extern "system" fn collect_main_windows(hwnd: HWND, lparam: LPARAM) -> BOOL {
     unsafe {
-        let found = &mut *(lparam.0 as *mut Vec<(u32, String)>);
+        let found = &mut *(lparam.0 as *mut Vec<(HWND, String)>);
         if !IsWindowVisible(hwnd).as_bool() {
             return TRUE;
         }
@@ -146,24 +197,27 @@ unsafe extern "system" fn collect_main_windows(hwnd: HWND, lparam: LPARAM) -> BO
         if title.is_empty() {
             return TRUE;
         }
-        found.push((pid_of(hwnd), title));
+        found.push((hwnd, title));
         TRUE
     }
 }
 
 /// One entry per process that has a visible main window with a title.
 pub fn list_windows() -> Vec<WinInfo> {
-    let mut found: Vec<(u32, String)> = Vec::new();
+    let mut found: Vec<(HWND, String)> = Vec::new();
     unsafe {
         let _ = EnumWindows(
             Some(collect_main_windows),
-            LPARAM((&mut found as *mut Vec<(u32, String)>) as isize),
+            LPARAM((&mut found as *mut Vec<(HWND, String)>) as isize),
         );
     }
-    let (names, _) = process_table();
+    // an overlay only stands for a program that has no other window
+    found.sort_by_cached_key(|(hwnd, _)| is_overlay(*hwnd));
+    let names = process_names();
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
-    for (pid, title) in found {
+    for (hwnd, title) in found {
+        let pid = owner_of(hwnd);
         if pid == 0 || !seen.insert(pid) {
             continue;
         }
@@ -175,88 +229,78 @@ pub fn list_windows() -> Vec<WinInfo> {
                 .unwrap_or_default()
         });
         out.push(WinInfo {
+            window: hwnd.0 as isize,
             pid,
             name,
             title,
             path,
+            overlay: is_overlay(hwnd),
         });
     }
     out
 }
 
-/// The active window: pid, process name, full title.
+/// The active window with its program and full title.
 pub fn foreground() -> Option<WinInfo> {
     let hwnd = unsafe { GetForegroundWindow() };
     if hwnd.is_invalid() {
         return None;
     }
     let pid = pid_of(hwnd);
-    let (names, _) = process_table();
     let path = process_path(pid);
-    let name = names.get(&pid).cloned().unwrap_or_default();
+    let name = process_names().remove(&pid).unwrap_or_default();
     Some(WinInfo {
+        window: hwnd.0 as isize,
         pid,
         name,
         title: title_of(hwnd),
         path,
+        overlay: is_overlay(hwnd),
     })
 }
 
 unsafe extern "system" fn post_close(hwnd: HWND, lparam: LPARAM) -> BOOL {
     unsafe {
-        if pid_of(hwnd) == lparam.0 as u32 {
+        // the content of a minimised Store app is left out: closing its frame closes the app, and lets it ask first
+        if owner_of(hwnd) == lparam.0 as u32 && class_of(hwnd) != STORE_CONTENT {
             let _ = PostMessageW(Some(hwnd), WM_CLOSE, Default::default(), Default::default());
         }
         TRUE
     }
 }
 
-/// Ask the program to close (WM_CLOSE to its windows), or end it and its children right away.
-pub fn close_process(pid: u32, force: bool) -> bool {
+/// Ask the program to close: WM_CLOSE to its windows, so it can still offer to save.
+pub fn close_process(pid: u32) {
     if pid == 0 || pid == std::process::id() {
-        return false;
+        return;
     }
-    if !force {
-        unsafe {
-            let _ = EnumWindows(Some(post_close), LPARAM(pid as isize));
-        }
-        return true;
+    unsafe {
+        let _ = EnumWindows(Some(post_close), LPARAM(pid as isize));
     }
-    let (_, parents) = process_table();
-    let mut order = vec![pid];
-    let mut i = 0;
-    while i < order.len() {
-        let cur = order[i];
-        let kids: Vec<u32> = parents
-            .iter()
-            .filter(|(c, p)| **p == cur && !order.contains(c))
-            .map(|(c, _)| *c)
-            .collect();
-        order.extend(kids);
-        i += 1;
-    }
-    let mut ok = false;
-    for p in order.into_iter().rev() {
-        if p == std::process::id() {
-            continue;
-        }
+}
+
+/// End a program that did not close, with its helpers but not the other programs it started (`procs::to_end`).
+pub fn end_process(pid: u32, blocked: &[String]) {
+    for p in procs::to_end(pid, &processes(), std::process::id(), blocked) {
         unsafe {
             if let Ok(h) = OpenProcess(PROCESS_TERMINATE, false, p) {
-                ok |= TerminateProcess(h, 1).is_ok();
+                let _ = TerminateProcess(h, 1);
                 let _ = CloseHandle(h);
             }
         }
     }
-    ok
 }
 
-/// Close the tab being viewed with Ctrl+W, but only if the active window is still that browser with the
+/// The title of `window` if that is the active one.
+pub fn title_in_front(window: isize) -> Option<String> {
+    let hwnd = unsafe { GetForegroundWindow() };
+    (hwnd.0 as isize == window).then(|| title_of(hwnd))
+}
+
+/// Close the tab being viewed with Ctrl+W, but only if the active window is still that browser window with the
 /// very same title (so a different tab is never closed by mistake).
-pub fn close_active_tab(pid: u32, title: &str) -> &'static str {
-    let Some(fg) = foreground() else {
-        return "skipped";
-    };
-    if fg.pid != pid || fg.title != title {
+pub fn close_active_tab(window: isize, title: &str) -> &'static str {
+    if title_in_front(window).as_deref() != Some(title) {
         return "skipped";
     }
     let key = |vk: u16, up: bool| INPUT {
@@ -422,50 +466,27 @@ fn icon_png_base64(path: &str) -> String {
     }
 }
 
-struct FocusCtx {
-    pid: u32,
-    found: Option<HWND>,
+/// Bring a window to the front (allowed right after the user clicked one of our windows).
+pub fn focus_window(window: isize) -> bool {
+    unsafe { SetForegroundWindow(HWND(window as *mut _)).as_bool() }
 }
 
-unsafe extern "system" fn find_main_window(hwnd: HWND, lparam: LPARAM) -> BOOL {
-    unsafe {
-        let ctx = &mut *(lparam.0 as *mut FocusCtx);
-        let owned = GetWindow(hwnd, GW_OWNER).is_ok_and(|h| !h.is_invalid());
-        if pid_of(hwnd) == ctx.pid
-            && IsWindowVisible(hwnd).as_bool()
-            && !owned
-            && !title_of(hwnd).is_empty()
-        {
-            ctx.found = Some(hwnd);
-            return FALSE;
-        }
-        TRUE
-    }
-}
-
-/// Bring a program's main window to the front (allowed right after the user clicked one of our windows).
-pub fn focus_process(pid: u32) -> bool {
-    let mut ctx = FocusCtx { pid, found: None };
-    unsafe {
-        let _ = EnumWindows(
-            Some(find_main_window),
-            LPARAM((&mut ctx as *mut FocusCtx) as isize),
-        );
-        ctx.found.is_some_and(|h| SetForegroundWindow(h).as_bool())
-    }
-}
-
-/// A readable name for a program: its file description ("Microsoft Edge"), else its capitalised process name.
-pub fn display_name(path: &str, name: &str) -> String {
-    let desc = if path.is_empty() {
+/// A readable name for a program: its file description ("Microsoft Edge"), else its capitalised process name. Many
+/// Store apps have no description, but then their name is in the title of their window, after that of an open file.
+pub fn display_name(app: &WinInfo) -> String {
+    let desc = if app.path.is_empty() {
         String::new()
     } else {
-        file_description(path)
+        file_description(&app.path)
     };
-    if !desc.is_empty() {
-        return desc;
+    if !desc.trim().is_empty() {
+        return desc.trim().to_string();
     }
-    let mut c = name.chars();
+    let name = app.title.rsplit(" - ").next().unwrap_or_default().trim();
+    if app.path.contains(r"\WindowsApps\") && !name.is_empty() {
+        return name.to_string();
+    }
+    let mut c = app.name.chars();
     c.next().map_or_else(String::new, |f| {
         f.to_uppercase().collect::<String>() + c.as_str()
     })
@@ -474,7 +495,7 @@ pub fn display_name(path: &str, name: &str) -> String {
 #[derive(Clone, Debug)]
 pub struct RichApp {
     pub info: WinInfo,
-    pub desc: String,
+    pub label: String,
     pub icon: String,
 }
 
@@ -484,68 +505,85 @@ pub fn list_apps_rich() -> Vec<RichApp> {
     list_windows()
         .into_iter()
         .filter(|w| seen.insert(w.name.to_lowercase()))
-        .map(|w| {
-            let (desc, icon) = if w.path.is_empty() {
-                (String::new(), String::new())
+        .map(|w| RichApp {
+            label: display_name(&w),
+            icon: if w.path.is_empty() {
+                String::new()
             } else {
-                (file_description(&w.path), icon_png_base64(&w.path))
-            };
-            RichApp {
-                info: w,
-                desc,
-                icon,
-            }
+                icon_png_base64(&w.path)
+            },
+            info: w,
         })
         .collect()
 }
 
 // ───────────────────────── hosts file ─────────────────────────
 
+/// `C:\Windows\System32`, asked from Windows itself: an environment variable could point somewhere else.
+fn system_dir() -> PathBuf {
+    let mut buf = [0u16; 260];
+    let n = unsafe { GetSystemDirectoryW(Some(&mut buf)) } as usize;
+    if n == 0 || n > buf.len() {
+        return PathBuf::from(r"C:\Windows\System32");
+    }
+    PathBuf::from(OsString::from_wide(&buf[..n]))
+}
+
 pub fn hosts_path() -> PathBuf {
-    let root =
-        std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
-    root.join(r"System32\drivers\etc\hosts")
+    system_dir().join(r"drivers\etc\hosts")
 }
 
-pub fn read_hosts() -> String {
-    std::fs::read(hosts_path())
-        .map(|b| String::from_utf8_lossy(&b).into_owned())
-        .unwrap_or_default()
+/// The hosts file as text (empty when the machine has none). An error must never be taken for an empty file: writing
+/// that back would wipe the user's own lines.
+pub fn read_hosts() -> std::io::Result<String> {
+    let mut tries = 0;
+    loop {
+        match std::fs::read(hosts_path()) {
+            Ok(bytes) => return Ok(hosts::decode(&bytes)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(String::new()),
+            // a virus scanner or an editor may be holding it for a moment
+            Err(_) if tries < 10 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            Err(e) => return Err(e),
+        }
+    }
 }
 
-/// Write the hosts file through a hidden elevated `cmd` (Windows asks the user for permission).
-pub fn write_hosts_elevated(content: &str) -> Result<(), String> {
-    let tmp = std::env::temp_dir().join(format!(
-        "disturbless-hosts-{}-{}.txt",
-        std::process::id(),
-        now_ms()
-    ));
-    std::fs::write(&tmp, content).map_err(|e| e.to_string())?;
+/// Put `text` in `file`, ready for `copy_to_hosts`. The file is swapped in whole, so it can be replaced while Windows
+/// is still asking for permission.
+pub fn stage_hosts(file: &Path, text: &str) -> std::io::Result<()> {
+    let new = file.with_extension("new");
+    std::fs::write(&new, hosts::encode(text))?;
+    std::fs::rename(&new, file)
+}
+
+/// Copy `file` over the hosts file through a hidden elevated `cmd`. Windows asks the user for permission, which can
+/// take minutes; what counts is what `file` holds when they say yes. Everything that runs elevated is named by its
+/// full path (and `/d` skips start-up commands from the registry), so no other program can take its place.
+pub fn copy_to_hosts(file: &Path) -> Result<(), String> {
+    let dir = system_dir();
     let params = format!(
-        "/c copy /y \"{}\" \"{}\" >nul && ipconfig /flushdns >nul",
-        tmp.display(),
-        hosts_path().display()
+        "/d /c copy /y \"{}\" \"{}\" >nul && \"{}\" /flushdns >nul",
+        file.display(),
+        hosts_path().display(),
+        dir.join("ipconfig.exe").display()
     );
-    let result = run_elevated("cmd.exe", &params, 120_000);
-    let _ = std::fs::remove_file(&tmp);
-    result
+    run_elevated(&dir.join("cmd.exe"), &params, &dir, 120_000)
 }
 
-fn now_ms() -> u128 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis())
-}
-
-fn run_elevated(exe: &str, params: &str, timeout_ms: u32) -> Result<(), String> {
+fn run_elevated(exe: &Path, params: &str, dir: &Path, timeout_ms: u32) -> Result<(), String> {
     unsafe {
-        let (verb, file, args) = (wide("runas"), wide(exe), wide(params));
+        let (verb, args) = (wide("runas"), wide(params));
+        let (file, dir) = (wide(&exe.to_string_lossy()), wide(&dir.to_string_lossy()));
         let mut info = SHELLEXECUTEINFOW {
             cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
             fMask: SEE_MASK_NOCLOSEPROCESS,
             lpVerb: PCWSTR(verb.as_ptr()),
             lpFile: PCWSTR(file.as_ptr()),
             lpParameters: PCWSTR(args.as_ptr()),
+            lpDirectory: PCWSTR(dir.as_ptr()),
             nShow: SW_HIDE.0,
             ..Default::default()
         };

@@ -6,13 +6,14 @@ mod i18n;
 mod winapi;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use disturbless_core::engine::{PhaseKind, Session, State};
 use disturbless_core::store::Store;
-use disturbless_core::{hosts_text, persona, profile as prof, rules, stats, tabs, tz};
+use disturbless_core::tab_watch::{self, BannedTab, Seen};
+use disturbless_core::{hosts, persona, profile as prof, rules, stats, tabs, tz};
 use serde_json::{Map, Value, json};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -26,7 +27,6 @@ use tauri_plugin_notification::NotificationExt;
 
 const GRACE_MS: u64 = 5000; // warning before a forbidden app is closed
 const FORCE_MS: u64 = 4000; // after a polite close, kill it if it is still alive
-const TAB_GRACE_MS: u64 = 4000;
 const CAT_IMAGES: &str = env!("DL_CAT_IMAGES");
 const SHIM: &str = include_str!("shim.js");
 
@@ -39,25 +39,20 @@ struct PendingApp {
     closed_at: Instant,
 }
 
-struct PendingTab {
-    title: String,
-    pid: u32,
-    first: Instant,
-    closed: bool,
-}
-
 struct Ctl {
     store: Store,
     session: Option<Session>,
     dev: bool,
     skip_hosts: bool,
     hosts_status: Value,
+    /// Windows is being asked for permission to change the hosts file.
+    hosts_busy: bool,
     stale_hosts: bool,
     last_key: Option<String>,
     last_phase: Option<PhaseKind>,
     tick_count: u64,
     pending: HashMap<u32, PendingApp>,
-    tab_pending: Option<PendingTab>,
+    tab_pending: Option<BannedTab>,
     quitting: bool,
     scold_active: bool,
     watcher_on: bool,
@@ -83,6 +78,17 @@ fn s_of<'a>(v: &'a Value, k: &str) -> &'a str {
 
 fn arr_len(v: &Value, k: &str) -> usize {
     v.get(k).and_then(Value::as_array).map_or(0, Vec::len)
+}
+
+fn strings_of(v: &Value, k: &str) -> Vec<String> {
+    v.get(k)
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn dev_number(name: &str) -> f64 {
@@ -217,7 +223,7 @@ fn full_state(ctl: &Ctl) -> Value {
 
 fn push_data(app: &AppHandle, ctl: &Ctl) {
     let _ = app.emit("data", full_state(ctl));
-    rebuild_tray(app, ctl.session.is_some());
+    rebuild_tray(app, ctl.session.is_some(), lang(ctl));
 }
 
 fn persist(ctl: &mut Ctl) {
@@ -294,6 +300,7 @@ fn show_overlay(app: &AppHandle) {
             let built =
                 WebviewWindowBuilder::new(app, &label, WebviewUrl::App("overlay.html".into()))
                     .decorations(false)
+                    .shadow(false) // a shadow leaves a gap along the edge of the screen
                     .resizable(false)
                     .maximizable(false)
                     .minimizable(false)
@@ -477,9 +484,9 @@ fn destroy_gate_window(app: &AppHandle) {
 /// The pause gate: when a forbidden app or tab shows up, a small card appears for a few seconds so the
 /// user can stop, breathe and say why they reached for it. It never lets the app stay open: the only
 /// way out is to close it (or to use the emergency button).
-fn show_gate(app: &AppHandle, ctl: &mut Ctl, kind: &str, name: &str, pid: u32, title: &str) {
+fn show_gate(app: &AppHandle, ctl: &mut Ctl, kind: &str, name: &str, w: &winapi::WinInfo) {
     let grace = if kind == "tab" {
-        TAB_GRACE_MS
+        tab_watch::GRACE.as_millis() as u64
     } else {
         GRACE_MS
     };
@@ -504,8 +511,7 @@ fn show_gate(app: &AppHandle, ctl: &mut Ctl, kind: &str, name: &str, pid: u32, t
     }
     ctl.gate_active = true;
     let is_tab = kind == "tab";
-    let payload =
-        json!({ "kind": kind, "name": name, "pid": pid, "title": title, "graceMs": grace });
+    let payload = json!({ "kind": kind, "name": name, "pid": w.pid, "graceMs": grace });
     on_main(app, move |app| {
         let handle = app.clone();
         let built = WebviewWindowBuilder::new(app, "gate", WebviewUrl::App("gate.html".into()))
@@ -537,25 +543,21 @@ fn show_gate(app: &AppHandle, ctl: &mut Ctl, kind: &str, name: &str, pid: u32, t
             with(app, |c| c.gate_active = false);
         }
     });
-    let (tab_pid, tab_title) = (pid, title.to_string());
+    let (window, name) = (w.window, name.to_string());
     after(app, grace + 600, move |app| {
         if is_tab {
             // time is up and nobody pressed "close": hand the focus back to the browser while we still own it,
             // so that closing the tab does not depend on where Windows puts the focus after the gate is gone
-            let pending = with(app, |c| {
-                c.tab_pending
-                    .as_mut()
-                    .filter(|t| t.pid == tab_pid && t.title == tab_title && !t.closed)
-                    .map(|t| t.closed = true)
-                    .is_some()
+            let mine = with(app, |c| {
+                let tab = c.tab_pending.as_mut();
+                tab.is_some_and(|t| t.is(window, &name) && t.claim(Instant::now()))
             });
-            winapi::focus_process(tab_pid);
+            winapi::focus_window(window);
             destroy_gate_window(app);
             with(app, |c| c.gate_active = false);
-            if pending {
+            if mine {
                 std::thread::sleep(Duration::from_millis(350));
-                let r = winapi::close_active_tab(tab_pid, &tab_title);
-                log(&format!("gate timeout close tab pid={tab_pid} -> {r}"));
+                close_tab(app, window, &name, "gate timeout");
             }
         } else {
             destroy_gate_window(app);
@@ -590,12 +592,13 @@ fn cheer(app: &AppHandle, ctl: &Ctl, pool: Pool) {
     }
 }
 
-fn rebuild_tray(app: &AppHandle, locked: bool) {
+/// `l` is passed in rather than read here: on the main thread `on_main` runs its closure at once, and the
+/// caller may still hold the controller lock (it does when a session is restored at startup).
+fn rebuild_tray(app: &AppHandle, locked: bool, l: &'static str) {
     on_main(app, move |app| {
         let Some(tray) = app.tray_by_id("main") else {
             return;
         };
-        let l = lang_of(app);
         let open = MenuItem::with_id(
             app,
             "open",
@@ -721,7 +724,7 @@ fn resume_session(app: &AppHandle, ctl: &mut Ctl, auto: bool) -> bool {
         return false;
     }
     ctl.last_key = None; // redraw the lock screen / mini window
-    spawn_apply_hosts(app); // block the sites again (Windows asks permission)
+    sync_hosts(app); // block the sites again (Windows asks permission)
     let msg = tx(
         ctl,
         if auto {
@@ -739,36 +742,62 @@ fn resume_session(app: &AppHandle, ctl: &mut Ctl, auto: bool) -> bool {
 
 enum Act {
     Soft(u32),
-    Force(u32),
-    CloseTab(u32, String),
+    /// The program to end, and the names on the block list (its helpers on that list go with it).
+    Force(u32, Vec<String>),
+    /// The browser window, and the banned name its title showed.
+    CloseTab(isize, String),
 }
 
 fn run_actions(app: &AppHandle, actions: Vec<Act>) {
     for a in actions {
         match a {
-            Act::Soft(pid) => {
-                winapi::close_process(pid, false);
-            }
-            Act::Force(pid) => {
-                winapi::close_process(pid, true);
-            }
-            Act::CloseTab(pid, title) => {
-                let _ = app;
-                std::thread::spawn(move || {
-                    let r = winapi::close_active_tab(pid, &title);
-                    log(&format!("close tab pid={pid} title={title:?} -> {r}"));
-                });
+            Act::Soft(pid) => winapi::close_process(pid),
+            Act::Force(pid, blocked) => winapi::end_process(pid, &blocked),
+            Act::CloseTab(window, name) => {
+                let app = app.clone();
+                std::thread::spawn(move || close_tab(&app, window, &name, "watcher"));
             }
         }
     }
 }
 
-fn windows_json(list: &[winapi::WinInfo]) -> Value {
-    Value::Array(
-        list.iter()
-            .map(|w| json!({ "pid": w.pid, "name": w.name, "title": w.title, "path": w.path }))
-            .collect(),
-    )
+/// Close the tab whose title named `name`, as soon as its browser window is in front. Some sites keep changing their
+/// title (a new message, the next video), so the title is judged again right before Ctrl+W: whatever tab is there by
+/// then, only one that is banned gets closed.
+fn close_tab(app: &AppHandle, window: isize, name: &str, why: &str) {
+    let ours = |c: &Ctl| c.tab_pending.as_ref().is_some_and(|t| t.is(window, name));
+    let banned = |title: &str| {
+        with(app, |c| {
+            let hit = c
+                .session
+                .as_ref()
+                .and_then(|s| banned_name(&s.profile, title));
+            ours(c) && hit.as_deref() == Some(name)
+        })
+    };
+    for _ in 0..30 {
+        let title = winapi::title_in_front(window).filter(|t| banned(t));
+        let Some(title) = title else {
+            std::thread::sleep(Duration::from_millis(100));
+            continue;
+        };
+        let r = winapi::close_active_tab(window, &title);
+        log(&format!("{why}: close tab {title:?} -> {r}"));
+        // once it is gone, whatever shows up next is a new tab, also when it is the same site
+        for _ in 0..10 {
+            std::thread::sleep(Duration::from_millis(100));
+            if winapi::title_in_front(window).as_deref() != Some(title.as_str()) {
+                with(app, |c| {
+                    if ours(c) {
+                        c.tab_pending = None;
+                    }
+                });
+                return;
+            }
+        }
+        return;
+    }
+    log(&format!("{why}: close tab {name:?} -> not in front"));
 }
 
 fn rules_cfg(p: &Value) -> Value {
@@ -781,6 +810,19 @@ fn rules_cfg(p: &Value) -> Value {
     })
 }
 
+/// The open programs that have to go. A list of allowed apps leaves programs alone that only show an overlay, such as
+/// NVIDIA's: nobody opened it, and often nobody sees it. A program that is blocked by name goes all the same.
+fn offenders(p: &Value, list: &[winapi::WinInfo]) -> Vec<Value> {
+    let allow = s_of(p, "appMode") == "allow";
+    let windows = list
+        .iter()
+        .filter(|w| !(allow && w.overlay))
+        .map(|w| json!({ "pid": w.pid, "name": w.name, "title": w.title, "path": w.path }))
+        .collect();
+    let found = rules::evaluate(windows, rules_cfg(p)).unwrap_or_default();
+    found.as_array().cloned().unwrap_or_default()
+}
+
 fn on_windows(app: &AppHandle, ctl: &mut Ctl, list: &[winapi::WinInfo]) -> Vec<Act> {
     let Some(s) = &mut ctl.session else {
         return Vec::new();
@@ -791,11 +833,13 @@ fn on_windows(app: &AppHandle, ctl: &mut Ctl, list: &[winapi::WinInfo]) -> Vec<A
         ctl.pending.clear();
         return Vec::new();
     }
-    let viol = rules::evaluate(windows_json(list), rules_cfg(&s.profile))
-        .ok()
-        .and_then(|v| v.as_array().cloned())
-        .unwrap_or_default();
+    let viol = offenders(&s.profile, list);
     let force_kill = s.settings.force_kill;
+    let blocked = if s_of(&s.profile, "appMode") == "block" {
+        strings_of(&s.profile, "blockedApps")
+    } else {
+        Vec::new()
+    };
     let seen: Vec<u32> = viol
         .iter()
         .filter_map(|v| v["pid"].as_u64())
@@ -809,7 +853,6 @@ fn on_windows(app: &AppHandle, ctl: &mut Ctl, list: &[winapi::WinInfo]) -> Vec<A
         let Some(pid) = v["pid"].as_u64().map(|p| p as u32) else {
             continue;
         };
-        let name = v["name"].as_str().unwrap_or("").to_string();
         let fresh = !ctl.pending.contains_key(&pid);
         let e = ctl.pending.entry(pid).or_insert(PendingApp {
             first: now,
@@ -818,8 +861,7 @@ fn on_windows(app: &AppHandle, ctl: &mut Ctl, list: &[winapi::WinInfo]) -> Vec<A
             closed_at: now,
         });
         if fresh {
-            let path = v["path"].as_str().unwrap_or("").to_string();
-            new_offences.push((pid, name, path));
+            new_offences.extend(list.iter().find(|w| w.pid == pid));
         }
         if !e.closed && now.duration_since(e.first) >= Duration::from_millis(GRACE_MS) {
             e.closed = true;
@@ -831,18 +873,28 @@ fn on_windows(app: &AppHandle, ctl: &mut Ctl, list: &[winapi::WinInfo]) -> Vec<A
             && now.duration_since(e.closed_at) >= Duration::from_millis(FORCE_MS)
         {
             e.forced = true;
-            actions.push(Act::Force(pid));
+            actions.push(Act::Force(pid, blocked.clone()));
         }
     }
-    for (pid, name, path) in new_offences {
+    for w in new_offences {
         if let Some(s) = &mut ctl.session {
             s.violations += 1;
         }
-        let label = winapi::display_name(&path, &name);
+        let label = winapi::display_name(w);
         offend(app, ctl, "app", &label);
-        show_gate(app, ctl, "app", &label, pid, "");
+        show_gate(app, ctl, "app", &label, w);
     }
     actions
+}
+
+/// The banned name in a browser window title, if any.
+fn banned_name(p: &Value, title: &str) -> Option<String> {
+    let (brands, sites) = (
+        strings_of(p, "blockedTitles"),
+        strings_of(p, "blockedSites"),
+    );
+    let hit = tabs::match_banned(title.to_string(), brands, sites).ok()?;
+    hit.as_str().map(str::to_string)
 }
 
 fn on_foreground(app: &AppHandle, ctl: &mut Ctl, fg: Option<winapi::WinInfo>) -> Vec<Act> {
@@ -878,163 +930,119 @@ fn on_foreground(app: &AppHandle, ctl: &mut Ctl, fg: Option<winapi::WinInfo>) ->
         // browsers briefly show an untitled window (e.g. while another window opens): not a verdict either way
         return Vec::new();
     }
-    let strings = |k: &str| -> Vec<String> {
-        p.get(k)
-            .and_then(Value::as_array)
-            .map(|a| {
-                a.iter()
-                    .filter_map(|v| v.as_str().map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
-    let hit = tabs::match_banned(
-        fg.title.clone(),
-        strings("blockedTitles"),
-        strings("blockedSites"),
-    )
-    .ok()
-    .and_then(|v| v.as_str().map(str::to_string));
-    let Some(hit) = hit else {
-        ctl.tab_pending = None;
-        return Vec::new();
-    };
-    let now = Instant::now();
-    let mut actions = Vec::new();
-    match &mut ctl.tab_pending {
-        Some(t) if t.title == fg.title => {
-            let waited = now.duration_since(t.first);
-            if !t.closed && waited >= Duration::from_millis(TAB_GRACE_MS) {
-                t.closed = true;
-                actions.push(Act::CloseTab(t.pid, t.title.clone()));
-            } else if t.closed && waited >= Duration::from_millis(9000) {
-                ctl.tab_pending = None; // could not close it (or you reopened it): count it as new
-            }
-        }
-        _ => {
-            ctl.tab_pending = Some(PendingTab {
-                title: fg.title.clone(),
-                pid: fg.pid,
-                first: now,
-                closed: false,
-            });
+    let hit = banned_name(p, &fg.title);
+    let (tab, now) = (&mut ctl.tab_pending, Instant::now());
+    let seen = tab_watch::look(tab, fg.window, fg.pid, hit.as_deref(), now);
+    match (seen, hit) {
+        (Seen::TimeUp, Some(hit)) => vec![Act::CloseTab(fg.window, hit)],
+        (Seen::New, Some(hit)) => {
             if let Some(s) = &mut ctl.session {
                 s.violations += 1;
             }
             offend(app, ctl, "app", &hit);
-            show_gate(app, ctl, "tab", &hit, fg.pid, &fg.title);
+            show_gate(app, ctl, "tab", &hit, &fg);
+            Vec::new()
         }
+        _ => Vec::new(),
     }
-    actions
 }
 
 // ── hosts file (blocks websites) ──
 
-fn set_hosts_status(app: &AppHandle, state: &str, message: &str) {
-    with(app, |c| {
-        c.hosts_status = json!({ "state": state, "message": message });
-        push_data(app, c);
-    });
+/// The sites to block right now: those of the session, none while it is paused.
+fn sites_to_block(ctl: &Ctl) -> Value {
+    match &ctl.session {
+        Some(s) if !s.is_paused() => s.profile.get("blockedSites").cloned(),
+        _ => None,
+    }
+    .unwrap_or_else(|| json!([]))
 }
 
-fn hosts_blocked() -> bool {
-    hosts_text::has_block(json!(winapi::read_hosts()))
-        .ok()
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false)
-}
-
-fn apply_block(domains: &[String]) -> bool {
-    let Ok(content) = hosts_text::with_block(json!(winapi::read_hosts()), json!(domains)) else {
-        return false;
+/// Prepare `file`, which replaces the hosts file once the user allows it, and say that Windows is asking.
+fn prepare_hosts(ctl: &mut Ctl, file: &Path, text: &str) -> bool {
+    let domains = hosts::domains(sites_to_block(ctl));
+    let message = if domains.is_empty() {
+        "hosts_releasing"
+    } else {
+        "hosts_pending"
     };
-    let wrote = winapi::write_hosts_elevated(content.as_str().unwrap_or("")).is_ok();
-    wrote && (hosts_blocked() != domains.is_empty())
+    ctl.hosts_status = json!({ "state": "pending", "message": tx(ctl, message, &[]) });
+    winapi::stage_hosts(file, &hosts::blocking(text, &domains)).is_ok()
 }
 
-fn spawn_apply_hosts(app: &AppHandle) {
+/// Bring the hosts file in line with the session. The user can take minutes to answer Windows, and meanwhile the
+/// session may stop, pause or start again. So there is one worker at a time, it goes by what the session needs now,
+/// and it looks at the file afterwards instead of trusting the answer.
+fn sync_hosts(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
-        let (domains, skip, sites) = with(&app, |c| {
-            let sites = c.session.as_ref().map_or_else(
-                || json!([]),
-                |s| {
-                    s.profile
-                        .get("blockedSites")
-                        .cloned()
-                        .unwrap_or_else(|| json!([]))
-                },
-            );
-            let domains: Vec<String> = hosts_text::expand_domains(sites.clone())
-                .ok()
-                .and_then(|v| v.as_array().cloned())
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|d| d.as_str().map(str::to_string))
-                        .collect()
-                })
-                .unwrap_or_default();
-            (domains, c.skip_hosts, sites.as_array().map_or(0, Vec::len))
+        let file =
+            std::env::temp_dir().join(format!("disturbless-hosts-{}.txt", std::process::id()));
+        let mut text = winapi::read_hosts();
+        let mine = with(&app, |c| {
+            if c.skip_hosts {
+                return false;
+            }
+            if c.hosts_busy {
+                // Windows is still asking: change what a "yes" will do
+                if let Ok(text) = &text {
+                    prepare_hosts(c, &file, text);
+                    push_data(&app, c);
+                }
+                return false;
+            }
+            c.hosts_busy = true;
+            true
         });
-        if domains.is_empty() || skip {
-            with(&app, |c| {
-                c.hosts_status = json!({ "state": "none", "message": "" })
-            });
+        if !mine {
             return;
         }
-        if hosts_blocked() {
-            with(
-                &app,
-                |c| {
-                    c.hosts_status =
-                        json!({ "state": "active", "message": tx(c, "hosts_active", &[]) })
-                },
-            );
-            return;
-        }
-        let l = lang_of(&app);
-        set_hosts_status(&app, "pending", &i18n::t(l, "hosts_pending", &[]));
-        let ok = apply_block(&domains);
-        if ok {
-            set_hosts_status(
-                &app,
-                "active",
-                &i18n::t(l, "hosts_on", &[("n", sites.to_string())]),
-            );
-        } else {
-            set_hosts_status(&app, "failed", &i18n::t(l, "hosts_failed", &[]));
-        }
-    });
-}
-
-fn spawn_release_hosts(app: &AppHandle) {
-    let app = app.clone();
-    std::thread::spawn(move || {
-        let skip = with(&app, |c| c.skip_hosts);
-        if skip || !hosts_blocked() {
-            with(&app, |c| {
-                c.stale_hosts = false;
-                c.hosts_status = json!({ "state": "none", "message": "" });
+        let mut allowed = true;
+        let mut prompts = 0;
+        loop {
+            let ask = with(&app, |c| {
+                let done = settle_hosts(c, &text);
+                let ask = !done
+                    && allowed
+                    && prompts < 3
+                    && text.as_ref().is_ok_and(|t| prepare_hosts(c, &file, t));
+                if !ask {
+                    let _ = std::fs::remove_file(&file);
+                    c.hosts_busy = false;
+                }
+                // still blocked after the session and nobody is asking: the home page offers to unblock
+                c.stale_hosts = !done && !ask && c.session.is_none();
                 push_data(&app, c);
+                ask
             });
-            return;
+            if !ask {
+                return;
+            }
+            prompts += 1;
+            allowed = winapi::copy_to_hosts(&file).is_ok();
+            text = winapi::read_hosts();
         }
-        set_hosts_status(
-            &app,
-            "pending",
-            &i18n::t(lang_of(&app), "hosts_releasing", &[]),
-        );
-        let ok = apply_block(&[]);
-        with(&app, |c| {
-            c.stale_hosts = !ok;
-            c.hosts_status = if ok {
-                json!({ "state": "none", "message": "" })
-            } else {
-                json!({ "state": "failed", "message": tx(c, "hosts_release_failed", &[]) })
-            };
-            push_data(&app, c);
-        });
     });
+}
+
+/// Compare the hosts file with what the session needs and note the outcome. True when nothing is left to do.
+fn settle_hosts(ctl: &mut Ctl, text: &std::io::Result<String>) -> bool {
+    let sites = sites_to_block(ctl);
+    let n = sites.as_array().map_or(0, Vec::len);
+    let domains = hosts::domains(sites);
+    let done = match text {
+        Ok(text) => hosts::blocks_exactly(text, &domains),
+        // it cannot be read, which only matters when there is something to block or unblock
+        Err(_) => domains.is_empty() && ctl.hosts_status["state"] == "none",
+    };
+    let (state, message) = match (done, domains.is_empty()) {
+        (true, true) => ("none", String::new()),
+        (true, false) => ("active", tx(ctl, "hosts_on", &[("n", n.to_string())])),
+        (false, true) => ("failed", tx(ctl, "hosts_release_failed", &[])),
+        (false, false) => ("failed", tx(ctl, "hosts_failed", &[])),
+    };
+    ctl.hosts_status = json!({ "state": state, "message": message });
+    done
 }
 
 fn engage(app: &AppHandle, ctl: &mut Ctl) {
@@ -1052,7 +1060,7 @@ fn engage(app: &AppHandle, ctl: &mut Ctl) {
             && (s_of(p, "appMode") != "off" || (close_tabs && has_tab_rules));
     }
     tick_locked(app, ctl);
-    spawn_apply_hosts(app);
+    sync_hosts(app);
     push_data(app, ctl);
 }
 
@@ -1173,26 +1181,10 @@ fn finish(app: &AppHandle, ctl: &mut Ctl, completed: bool, emergency: Option<&st
         ("toast_early", "warn")
     };
     toast(app, &tx(ctl, key, &[]), kind);
-    spawn_release_hosts(app);
+    sync_hosts(app);
 }
 
 // ───────────────────────── IPC ─────────────────────────
-
-fn capitalize(n: &str) -> String {
-    let mut c = n.chars();
-    c.next().map_or_else(String::new, |f| {
-        f.to_uppercase().collect::<String>() + c.as_str()
-    })
-}
-
-fn app_label(r: &winapi::RichApp, n: &str) -> String {
-    let d = r.desc.trim();
-    if d.is_empty() {
-        capitalize(n)
-    } else {
-        d.to_string()
-    }
-}
 
 fn icon_url(icon: &str) -> String {
     if icon.is_empty() {
@@ -1363,7 +1355,7 @@ fn handle(app: &AppHandle, channel: &str, args: &[Value]) -> Value {
             persist(ctl);
             let msg = tx(ctl, "toast_pause", &[("min", minutes.to_string())]);
             toast(app, &msg, "ok");
-            spawn_release_hosts(app); // reopen the sites during the pause (Windows asks permission)
+            sync_hosts(app); // reopen the sites during the pause (Windows asks permission)
             tick_locked(app, ctl);
             json!({ "ok": true })
         }
@@ -1381,7 +1373,7 @@ fn handle(app: &AppHandle, channel: &str, args: &[Value]) -> Value {
         }
         "hosts:clean" => {
             if ctl.session.is_none() {
-                spawn_release_hosts(app);
+                sync_hosts(app);
             }
             json!({ "ok": true })
         }
@@ -1396,14 +1388,15 @@ fn handle(app: &AppHandle, channel: &str, args: &[Value]) -> Value {
                 {
                     // Ctrl+W only works while the browser is in front. The gate was just clicked, so Windows
                     // lets us hand the focus straight back: wait for the gate to go, refocus, then close.
-                    t.closed = true;
-                    let title = t.title.clone();
+                    let mine = t.claim(Instant::now());
+                    let (app, window, name) = (app.clone(), t.window, t.name.clone());
                     std::thread::spawn(move || {
                         std::thread::sleep(Duration::from_millis(350));
-                        winapi::focus_process(pid);
-                        std::thread::sleep(Duration::from_millis(250));
-                        let r = winapi::close_active_tab(pid, &title);
-                        log(&format!("gate close tab pid={pid} -> {r}"));
+                        winapi::focus_window(window);
+                        if mine {
+                            std::thread::sleep(Duration::from_millis(250));
+                            close_tab(&app, window, &name, "gate button");
+                        }
                     });
                 }
             } else if let Some(e) = ctl.pending.get_mut(&pid) {
@@ -1459,11 +1452,11 @@ async fn ipc(app: AppHandle, channel: String, args: Vec<Value>) -> Result<Value,
             let mut out: Vec<(String, Value)> = Vec::new();
             for r in rich {
                 let n = norm_of(&r.info.name);
-                if r.info.pid == std::process::id() || rules::is_system_safe(&n) {
+                let own = r.info.pid == std::process::id();
+                if own || r.info.overlay || rules::is_system_safe(&n) {
                     continue;
                 }
-                let label = app_label(&r, &n);
-                out.push((label.to_lowercase(), json!({ "name": n, "label": label, "title": r.info.title, "icon": icon_url(&r.icon) })));
+                out.push((r.label.to_lowercase(), json!({ "name": n, "label": r.label, "title": r.info.title, "icon": icon_url(&r.icon) })));
             }
             out.sort_by(|a, b| a.0.cmp(&b.0));
             Ok(Value::Array(out.into_iter().map(|(_, v)| v).collect()))
@@ -1479,27 +1472,18 @@ async fn ipc(app: AppHandle, channel: String, args: Vec<Value>) -> Result<Value,
                     .await
                     .map_err(|e| e.to_string())?;
                 let infos: Vec<winapi::WinInfo> = rich.iter().map(|r| r.info.clone()).collect();
-                let viol = rules::evaluate(windows_json(&infos), rules_cfg(&profile))
-                    .ok()
-                    .and_then(|v| v.as_array().cloned())
-                    .unwrap_or_default();
-                for v in viol {
+                for v in offenders(&profile, &infos) {
                     let pid = v["pid"].as_u64().unwrap_or(0) as u32;
                     if let Some(r) = rich.iter().find(|r| r.info.pid == pid) {
                         let n = norm_of(&r.info.name);
-                        to_close.push(json!({ "name": n, "label": app_label(r, &n), "icon": icon_url(&r.icon) }));
+                        to_close.push(
+                            json!({ "name": n, "label": r.label, "icon": icon_url(&r.icon) }),
+                        );
                     }
                 }
             }
-            let has_sites = hosts_text::expand_domains(
-                profile
-                    .get("blockedSites")
-                    .cloned()
-                    .unwrap_or_else(|| json!([])),
-            )
-            .ok()
-            .and_then(|v| v.as_array().map(|a| !a.is_empty()))
-            .unwrap_or(false);
+            let sites = profile.get("blockedSites").cloned().unwrap_or_default();
+            let has_sites = !hosts::domains(sites).is_empty();
             Ok(json!({ "ok": true, "toClose": to_close, "sites": has_sites, "profile": profile }))
         }
         _ => {
@@ -1592,7 +1576,7 @@ fn build_tray(app: &AppHandle) {
         })
         .build(app);
     let _ = tray;
-    rebuild_tray(app, false);
+    rebuild_tray(app, false, lang_of(app));
 }
 
 fn restore_or_start(app: &AppHandle, hidden: bool) {
@@ -1604,9 +1588,9 @@ fn restore_or_start(app: &AppHandle, hidden: bool) {
             .filter(|a| !a.is_null())
             .cloned()
         else {
-            if !ctl.skip_hosts && hosts_blocked() {
-                ctl.stale_hosts = true; // leftover website block from an earlier session
-            }
+            // leftover website block from an earlier session
+            ctl.stale_hosts = !ctl.skip_hosts
+                && winapi::read_hosts().is_ok_and(|text| !hosts::blocks_exactly(&text, &[]));
             return false;
         };
         // An interrupted session (app killed, power cut): the time away still counts, unless it was paused.
@@ -1637,6 +1621,21 @@ fn restore_or_start(app: &AppHandle, hidden: bool) {
     }
 }
 
+/// Tell the user when the data file could not be used, instead of silently showing an empty history.
+fn report_damage(app: &AppHandle) {
+    with(app, |ctl| {
+        let Some(d) = &ctl.store.damage else { return };
+        let (title, body) = if d.restored {
+            ("n_restored_title", "n_restored_body")
+        } else {
+            ("n_damaged_title", "n_damaged_body")
+        };
+        let file = d.kept_as.file_name().unwrap_or_default().to_string_lossy();
+        let body = tx(ctl, body, &[("file", file.into_owned())]);
+        notify(app, &tx(ctl, title, &[]), &body);
+    });
+}
+
 fn main() {
     let dir = data_dir();
     let store = Store::open(dir.join("disturbless.json"));
@@ -1646,6 +1645,7 @@ fn main() {
         dev: std::env::var("DL_DEV").is_ok_and(|v| v == "1"),
         skip_hosts: std::env::var("DL_NOHOSTS").is_ok_and(|v| v == "1"),
         hosts_status: json!({ "state": "none", "message": "" }),
+        hosts_busy: false,
         stale_hosts: false,
         last_key: None,
         last_phase: None,
@@ -1686,6 +1686,7 @@ fn main() {
             build_tray(&handle);
             spawn_loops(&handle);
             restore_or_start(&handle, hidden);
+            after(&handle, 3000, report_damage); // by then the page has picked the language of a new install
             Ok(())
         })
         .build(tauri::generate_context!())

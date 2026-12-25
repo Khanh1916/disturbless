@@ -28,6 +28,7 @@ const SYSTEM_SAFE: &[&str] = &[
     "widgets",
     "systemsettings",
     "securityhealthsystray",
+    "sechealthui",
     "sihost",
     "runtimebroker",
     "screenclippinghost",

@@ -9,6 +9,7 @@
 
 use serde_json::Value;
 
+use crate::endings;
 use crate::js;
 
 // ---- JS string primitives (UTF-16 code units) -------------------------------------------------
@@ -181,12 +182,13 @@ fn find_more_pages(s: &[U]) -> Option<(usize, usize)> {
 fn find_browser_tail(s: &[U]) -> Option<usize> {
     let names: [&str; 6] = [
         "Google Chrome",
-        "Mozilla Firefox",
         "Brave",
         "Opera",
         "Vivaldi",
         "Chromium",
+        "Cốc Cốc",
     ];
+    let firefox = units("Mozilla Firefox");
     let ms = units("Microsoft");
     let edge = units("Edge");
     let all_space_from = |p: usize| ws_run_end(s, p) == s.len();
@@ -210,6 +212,10 @@ fn find_browser_tail(s: &[U]) -> Option<usize> {
                 ok = true;
                 break;
             }
+        }
+        // `Mozilla Firefox[^-–—]*`
+        if lit_at(s, p, &firefox) && !s[p + firefox.len()..].iter().any(|c| is_dash(*c)) {
+            ok = true;
         }
         if !ok && lit_at(s, p, &ms) {
             let after = p + ms.len();
@@ -245,22 +251,21 @@ fn page_title_units(raw: &Value) -> Vec<U> {
     trim(&s).to_vec()
 }
 
-/// Port of `pageTitle` (`core-esm/tabs.js:15`).
+/// Port of `pageTitle` (`core-esm/tabs.js:29`).
 pub fn page_title(title: serde_json::Value) -> Result<serde_json::Value, String> {
     Ok(js::utf16_string(&page_title_units(&title)))
 }
 
 // ---- brandOf -----------------------------------------------------------------------------------
 
-/// Port of `brandOf` (`core-esm/tabs.js:20`).
+/// Port of `brandOf` (`core-esm/tabs.js:34`).
 pub fn brand_of(domain: serde_json::Value) -> Result<serde_json::Value, String> {
     let s = String::from_utf16_lossy(&string_or_empty(&domain));
-    let lower = s.to_lowercase();
-    let parts: Vec<&str> = lower.split('.').filter(|p| !p.is_empty()).collect();
+    let parts = endings::domain_parts(&s.to_lowercase());
     if parts.len() < 2 {
         return Ok(Value::Null);
     }
-    let label = parts[parts.len() - 2];
+    let label = &parts[parts.len() - 2];
     Ok(if label.encode_utf16().count() >= 3 {
         Value::String(label.to_string())
     } else {
@@ -317,7 +322,7 @@ fn is_separator(c: U) -> bool {
     matches!(c, 0x2D | 0x7C | 0x2013 | 0x2014 | 0x2F | 0xB7 | 0x3A)
 }
 
-/// `^(\(\d+\)\s*)?(.*?\s*[-|–—/·:]\s*)?<b>(\s*[-–—]\s[^-–—]{1,30})?$` with `/i`.
+/// `^(\(\d+\+?\)\s*)?(.*?\s*[-|–—/·:]\s*)?<b>(\s*[-–—]\s[^-–—]{1,30})?$` with `/i`.
 fn brand_matches(t: &[U], b: &[U]) -> bool {
     let n = t.len();
     // after group 1
@@ -327,7 +332,11 @@ fn brand_matches(t: &[U], b: &[U]) -> bool {
         while p < n && is_digit(t[p]) {
             p += 1;
         }
-        if p > 1 && p < n && t[p] == u16::from(b')') {
+        let digits = p > 1;
+        if p < n && t[p] == u16::from(b'+') {
+            p += 1;
+        }
+        if digits && p < n && t[p] == u16::from(b')') {
             let run_end = ws_run_end(t, p + 1);
             at1.extend(p + 1..=run_end);
         }
@@ -373,7 +382,51 @@ fn brand_matches(t: &[U], b: &[U]) -> bool {
     })
 }
 
-/// Port of `matchBanned` (`core-esm/tabs.js:33`).
+/// `( [-–—] [^-–—]{1,30})?$`: the title without the browser profile's name at its end.
+fn without_profile(t: &str) -> &str {
+    let split = || {
+        let (dash, _) = t.char_indices().rfind(|(_, c)| "-–—".contains(*c))?;
+        let name = t[dash..]
+            .trim_start_matches(['-', '–', '—'])
+            .strip_prefix(' ')?;
+        let page = t[..dash].strip_suffix(' ')?;
+        (1..=30)
+            .contains(&name.encode_utf16().count())
+            .then_some(page)
+    };
+    split().unwrap_or(t)
+}
+
+/// `OWN_STYLE` of the original: some sites write their name in a way of their own, not alone at the end of the title.
+/// Case matters here, because "x" and "STEAM" mean other things too.
+fn own_style(t: &[U], brand: &[U]) -> bool {
+    let t = String::from_utf16_lossy(t);
+    let ends = |end: &str| t.ends_with(end) || without_profile(&t).ends_with(end);
+    // in the part after the last bullet
+    let last = |name: &str| {
+        t.rsplit_once('•')
+            .is_some_and(|(_, part)| part.starts_with(' ') && part.contains(name))
+    };
+    let after_count = || {
+        let (count, rest) = t.strip_prefix('(')?.split_once(") ")?;
+        let count = count.strip_suffix('+').unwrap_or(count);
+        (!count.is_empty() && count.bytes().all(|b| b.is_ascii_digit())).then_some(rest)
+    };
+    match String::from_utf16_lossy(brand).to_lowercase().as_str() {
+        "twitter" => ends(" / X"),
+        "steam" => ends(" on Steam") || ends(" trên Steam"),
+        "discord" => t
+            .strip_prefix("• ")
+            .or_else(after_count)
+            .unwrap_or(&t)
+            .starts_with("Discord | "),
+        "instagram" => last("Instagram"),
+        "threads" => last("Threads"),
+        _ => false,
+    }
+}
+
+/// Port of `matchBanned` (`core-esm/tabs.js:47`).
 pub fn match_banned(
     title: String,
     brands: Vec<String>,
@@ -389,7 +442,8 @@ pub fn match_banned(
         }
     }
     for b in &brands {
-        if brand_matches(&t, &units(b)) {
+        let brand = units(b);
+        if brand_matches(&t, &brand) || own_style(&t, &brand) {
             return Ok(Value::String(b.clone()));
         }
     }
@@ -400,6 +454,14 @@ pub fn match_banned(
 pub fn is_browser(normalised_name: &str) -> bool {
     matches!(
         normalised_name,
-        "chrome" | "msedge" | "firefox" | "brave" | "opera" | "vivaldi" | "iexplore" | "chromium"
+        "chrome"
+            | "msedge"
+            | "firefox"
+            | "brave"
+            | "opera"
+            | "vivaldi"
+            | "iexplore"
+            | "chromium"
+            | "browser" // Cốc Cốc
     )
 }

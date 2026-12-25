@@ -24,6 +24,19 @@ fn table(key: &str) -> Option<(&'static str, &'static str)> {
             "Bạn đã tập trung đủ {min} phút. Giờ được tự do rồi.",
             "You focused for the full {min} minutes. You're free now.",
         ),
+        "n_restored_title" => ("Đã khôi phục dữ liệu", "Your data was restored"),
+        "n_restored_body" => (
+            "File dữ liệu bị hỏng nên app dùng lại bản sao gần nhất. Lịch sử và cài đặt của bạn vẫn còn.",
+            "The data file was damaged, so the app went back to its latest copy. Your history and settings are still there.",
+        ),
+        "n_damaged_title" => (
+            "Không đọc được dữ liệu cũ",
+            "Your old data could not be read",
+        ),
+        "n_damaged_body" => (
+            "App phải bắt đầu lại từ đầu. File cũ vẫn được giữ, tên là {file}.",
+            "The app had to start over. The old file is kept as {file}.",
+        ),
         "toast_resume_auto" => (
             "Hết giờ tạm dừng, mèo canh lại nha!",
             "Pause is over, the cat is watching again!",
@@ -50,7 +63,6 @@ fn table(key: &str) -> Option<(&'static str, &'static str)> {
             "Phiên đã kết thúc sớm — không tính vào streak.",
             "The session ended early and does not count towards your streak.",
         ),
-        "hosts_active" => ("Đang chặn website.", "Websites are blocked."),
         "hosts_pending" => (
             "Windows sắp hỏi xin phép để chặn trang web. Bạn bấm “Có” nhé.",
             "Windows is about to ask for permission to block websites. Please click “Yes”.",
@@ -114,6 +126,10 @@ mod tests {
         "n_back_body",
         "n_done_title",
         "n_done_body",
+        "n_restored_title",
+        "n_restored_body",
+        "n_damaged_title",
+        "n_damaged_body",
         "toast_resume_auto",
         "toast_resume",
         "toast_pause",
@@ -122,7 +138,6 @@ mod tests {
         "toast_emergency",
         "toast_done",
         "toast_early",
-        "hosts_active",
         "hosts_pending",
         "hosts_on",
         "hosts_failed",

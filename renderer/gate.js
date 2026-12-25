@@ -42,7 +42,7 @@
     $('gneed').hidden = b.dataset.r !== 'need';
     window.api.gateReason({ name: info.name, reason: b.dataset.r });
   });
-  $('gclose').addEventListener('click', () => { clearInterval(timer); window.api.gateClose({ kind: info.kind, pid: info.pid, title: info.title }); });
+  $('gclose').addEventListener('click', () => { clearInterval(timer); window.api.gateClose({ kind: info.kind, pid: info.pid }); });
 
   window.api.onGate((p) => { window.api.getState().then((d) => render(p, d.settings)); });
 })();

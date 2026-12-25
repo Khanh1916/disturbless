@@ -4,6 +4,28 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- The app no longer freezes without a window when it is opened again while a session is still running, for example after a restart or a power cut.
+- Force-closing a blocked app no longer takes down other programs that app had started, or Disturbless itself when it was opened from that app.
+- The description of the Medium level now says that apps refusing to close are force-closed, as they always were.
+- A damaged data file (after a power cut, for example) no longer wipes your history. The app goes back to a spare copy it now keeps, tells you, and leaves the damaged file next to it.
+- Blocking websites can no longer wipe your own lines in the hosts file when that file cannot be read, and comments saved in an old encoding stay as they are.
+- Stopping, pausing or resuming a session while Windows is still asking for permission no longer leaves websites blocked afterwards, or unblocked during the session.
+- A block left over from an earlier session is replaced by the websites you picked, instead of being taken for them.
+- Tabs whose title keeps changing, such as a chat with new messages or a video list that plays on, are now closed too. They used to start a new warning every time.
+- Websites whose address ends in two parts, such as 24h.com.vn or bbc.co.uk, are now blocked with their www. and m. addresses, and their tabs are recognised.
+- The ready-made lists now have the names games and apps really run under: League of Legends, Valorant, the Steam window, the Riot Client, Minecraft and the new WhatsApp. Threads is also blocked at its new address, threads.com.
+- Tabs of X, Instagram, Threads, Steam and Discord are recognised by their titles, also with a counter such as (20+). Tabs in Cốc Cốc and in private Firefox windows are recognised too.
+- Apps from the Microsoft Store that run inside a Windows frame, such as Calculator or Media Player, can now be blocked and allowed like any other app. "Only allow apps I pick" closes them unless you pick them.
+- "Only allow apps I pick" no longer takes invisible overlays, such as NVIDIA's, for open apps.
+- The lock screen covers the whole screen. It used to leave a thin strip on the left.
+- With the largest text, the page where you choose what to block no longer scrolls sideways.
+
+### Security
+
+- The command that asks for administrator rights is started by its full path, so a file named `cmd.exe` placed next to the app cannot run in its place.
+
 ## [0.1.0] - 2026-11-20
 
 First public release. The app began as an Electron prototype and was rewritten in Rust with Tauri.

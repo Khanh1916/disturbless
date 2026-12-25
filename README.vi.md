@@ -17,8 +17,8 @@ App làm cho người không rành kỹ thuật. Dùng bình thường chỉ c�
 ## Tính năng
 
 - Bắt đầu nhanh với các mốc 25, 50 hoặc 90 phút chỉ bằng 1 click, hoặc qua setup wizard ngắn để chỉnh: mục tiêu, thời lượng, giờ nghỉ (break), block-list và mức khó tính của mèo.
-- Chặn app theo blacklist (block-list) hoặc chỉ cho mở những app trong whitelist (allow-list). Tiến trình hệ thống và các app mặc định của Windows không bao giờ bị đụng tới.
-- Chặn website bằng file hosts và đóng ngay tab trình duyệt khi tiêu đề khớp với trang cấm (hỗ trợ Chrome, Edge, Firefox, Brave, Opera, Vivaldi).
+- Chặn app theo blacklist (block-list) hoặc chỉ cho mở những app trong whitelist (allow-list). Bản thân Windows (taskbar, File Explorer, Cài đặt) và các tiến trình hệ thống không bao giờ bị đụng tới.
+- Chặn website bằng file hosts và đóng ngay tab trình duyệt khi tiêu đề khớp với trang cấm (hỗ trợ Chrome, Edge, Firefox, Brave, Opera, Vivaldi, Cốc Cốc).
 - Pause gate giữ chân 5 giây: app hoặc tab bị cấm vừa hiện lên thì một khung nhỏ bật ra, bắt bạn dừng lại 5 giây và chọn lý do mở để lưu vào trang stats.
 - Chống tắt ngang bằng cooldown: muốn thoát sớm phải ngồi đợi hết thời gian chờ, rồi gõ lại từ 1 đến 3 câu văn mà không cho paste. Cooldown bao lâu và gõ bao nhiêu câu tùy vào mức nghiêm khắc đã chọn.
 - Nút emergency khi có việc đột xuất: tạm dừng 10 phút (mỗi phiên được dùng một lần) hoặc kết thúc phiên sớm kèm lý do. Hệ thống vẫn ghi nhận và không làm đứt streak.
@@ -34,7 +34,7 @@ Tải `Disturbless.exe` ở [trang release mới nhất](https://github.com/Khan
 
 File chưa code-sign nên lần đầu mở có thể SmartScreen sẽ cảnh báo. Bạn có thể check mã hash SHA-256 trên trang release để đối chiếu đúng file build từ repo này.
 
-Dữ liệu lưu tại `%APPDATA%\disturbless\disturbless.json`.
+Dữ liệu lưu tại `%APPDATA%\disturbless\disturbless.json`, kèm một bản sao dự phòng ngay bên cạnh.
 
 ## Cơ chế chặn
 
@@ -43,7 +43,7 @@ Windows không chặn được app trước lúc nó mở, nên Disturbless phá
 | Mục tiêu | Cách xử lý |
 | --- | --- |
 | App | Pause gate hiện lên 5 giây, sau đó gửi tín hiệu đóng thông thường (`WM_CLOSE`). Ở các mức gắt hơn, 4 giây sau app sẽ bị force close. |
-| Tab trình duyệt | Parse tiêu đề cửa sổ để so khớp. Tên site bị cấm phải nằm ở cuối title mới tính là match, nên đọc bài kiểu `Steam engine - Wikipedia` sẽ không bị đóng nhầm. Qua khỏi pause gate, phím tắt Ctrl+W chỉ gửi đi nếu đúng cửa sổ trình duyệt đó và đúng title đó vẫn đang active ở trên cùng. |
+| Tab trình duyệt | Parse tiêu đề cửa sổ để so khớp. Tên site bị cấm phải nằm ở cuối title mới tính là match, nên đọc bài kiểu `Steam engine - Wikipedia` sẽ không bị đóng nhầm. Qua khỏi pause gate, phím tắt Ctrl+W chỉ gửi đi nếu đúng cửa sổ trình duyệt đó đang active ở trên cùng và title lúc đó vẫn là trang bị cấm. |
 | Website | Ghi các dòng trỏ domain về `0.0.0.0` và `::` vào file hosts, kẹp giữa hai marker `# >>> DISTURBLESS BEGIN` và `# <<< DISTURBLESS END`. Windows sẽ hiện prompt UAC xin quyền admin một lần lúc bắt đầu và một lần lúc kết thúc phiên. |
 
 Nếu từ chối prompt UAC sửa file hosts, app và tab trình duyệt vẫn bị chặn bình thường.
@@ -82,7 +82,7 @@ Một số biến môi trường phục vụ quá trình test: `DL_DATA` (chỉ 
 | `docs/` | Ghi chú architecture và các kịch bản test tay. |
 | `scripts/dev/` | Script hỗ trợ dev. |
 
-Dự án ban đầu viết bằng Electron, sau đó tôi port sang Rust bằng [rust-anything](https://github.com/erkamyaman/rust-anything). Công cụ này ghi lại output của bản JavaScript trên các bộ test case mẫu (cả tự sinh lẫn viết tay), rồi kiểm tra xem bản Rust port sang có cho ra kết quả khớp hoàn toàn hay không. Kết quả đối chiếu: bộ match tab khớp 1426/1426 test case, phần sinh hosts khớp 249/249, luật chặn khớp 349/349. Module stats khớp 128/160 case, 32 case lệch còn lại là do input vô lý như truyền timestamp bằng chuỗi chữ. Đọc `docs/ARCHITECTURE.md` nếu bạn muốn chạy lại bài test này.
+Dự án ban đầu viết bằng Electron, sau đó tôi port sang Rust bằng [rust-anything](https://github.com/erkamyaman/rust-anything). Công cụ này ghi lại output của bản JavaScript trên các bộ test case mẫu (cả tự sinh lẫn viết tay), rồi kiểm tra xem bản Rust port sang có cho ra kết quả khớp hoàn toàn hay không. Kết quả đối chiếu: bộ match tab khớp 1564/1564 test case, phần sinh hosts khớp 253/253, luật chặn khớp 349/349. Module stats khớp 128/160 case, 32 case lệch còn lại là do input vô lý như truyền timestamp bằng chuỗi chữ. Đọc `docs/ARCHITECTURE.md` nếu bạn muốn chạy lại bài test này.
 
 ## Tài liệu
 

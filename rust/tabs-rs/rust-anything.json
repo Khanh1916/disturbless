@@ -9,7 +9,7 @@
     {
       "name": "pageTitle",
       "file": "core-esm/tabs.js",
-      "line": 15,
+      "line": 29,
       "params": [
         {
           "name": "title",
@@ -27,7 +27,7 @@
     {
       "name": "brandOf",
       "file": "core-esm/tabs.js",
-      "line": 20,
+      "line": 34,
       "params": [
         {
           "name": "domain",
@@ -45,7 +45,7 @@
     {
       "name": "matchBanned",
       "file": "core-esm/tabs.js",
-      "line": 33,
+      "line": 47,
       "params": [
         {
           "name": "title",
